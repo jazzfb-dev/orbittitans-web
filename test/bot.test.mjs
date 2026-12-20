@@ -158,6 +158,14 @@ test("a full week of cron runs posts the right things", async () => {
   assert.deepEqual(kinds, ["goals.jpg+monday.jpg", "academy.jpg", "safety.jpg", "research.jpg", "pulse.jpg+wins.jpg", "terms.jpg", "recap.jpg"]);
 });
 
+test("a Sunday with nothing to recap posts the channel intro instead", async () => {
+  await worker.scheduled({ cron: "0 14 * * *", scheduledTime: Date.UTC(2026, 11, 20, 14) }, env, ctx);
+  await Promise.all(waits);
+  const post = find("sendPhoto")[0].body;
+  assert.match(post.photo, /start\.jpg$/);
+  assert.match(post.caption, /Welcome to OrbitTitans/);
+});
+
 test("every library item renders valid captions for a whole year", () => {
   for (let w = 0; w < 52; w++) {
     const d = new Date(Date.UTC(2027, 0, 4 + w * 7));

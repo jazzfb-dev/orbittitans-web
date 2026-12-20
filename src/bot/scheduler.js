@@ -1,6 +1,6 @@
 // Publishing to the channel and the Vault, on schedule or on demand.
 import { api, db, esc, kb, now, t, url, TIERS } from "./core.js";
-import { buildPost, buildRecap, GROUP_SLOTS, SLOTS } from "./content.js";
+import { buildIntro, buildPost, buildRecap, GROUP_SLOTS, SLOTS } from "./content.js";
 
 const CAPTION_MAX = 1024;
 const day = (d) => d.toISOString().slice(0, 10);
@@ -78,7 +78,8 @@ export async function channelPostFor(env, c, d = new Date(), { useDrafts = true 
   if (slot.kind === "recap") {
     const since = now() - 6.5 * 86400;
     const posts = await db.all(env, "SELECT title, message_id FROM posts WHERE chat = ? AND message_id IS NOT NULL AND created_at > ? AND kind != 'recap' ORDER BY created_at", `@${c.channel}`, since);
-    return { post: buildRecap(posts, c, d) };
+    // Nothing to recap yet (first week): post the channel intro instead.
+    return { post: posts.length ? buildRecap(posts, c, d) : buildIntro(c) };
   }
   if (useDrafts && slot.kind !== "pulse") {
     const draft = await db.first(env, "SELECT * FROM drafts WHERE status = 'queued' ORDER BY id LIMIT 1");

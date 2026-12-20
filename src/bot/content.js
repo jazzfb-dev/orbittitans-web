@@ -178,4 +178,33 @@ export function buildRecap(posts, c, d = new Date()) {
   };
 }
 
+// The channel's first post, also used when a recap would be empty.
+export function buildIntro(c) {
+  return {
+    kind: "intro",
+    title: "Welcome to OrbitTitans",
+    art: "start",
+    caption: `◆ <b>START HERE</b>
+
+<b>Welcome to OrbitTitans.</b> ♛
+
+Intelligence for the next orbit: clear research, simple lessons and a community that takes Web3 seriously.
+
+<b>What lands here</b>
+▸ Mon  the week's focus
+▸ Tue  a 2-minute Academy lesson
+▸ Wed  a safety habit
+▸ Thu  notes from the research desk
+▸ Fri  a community poll
+▸ Sat  one Web3 term, decoded
+▸ Sun  the week in one place
+
+Say hi in the Vault, and share this channel with one friend who would enjoy it.
+
+<i>Education only. Not financial advice.</i>
+#StartHere`,
+    cta: "share",
+  };
+}
+
 export const LIBRARY = LIB;
