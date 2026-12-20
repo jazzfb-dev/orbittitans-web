@@ -88,8 +88,9 @@ const fmtUsd = (n) => "$" + Math.round(n).toLocaleString("en-US");
 
 async function fetchJson(url) {
   const res = await fetch(url, {
-    headers: { accept: "application/json" },
-    redirect: "error", // upstream must answer from its own host, no bouncing elsewhere
+    // Some public APIs 403 the default Worker fetch; identify ourselves.
+    headers: { accept: "application/json", "user-agent": "OrbitTitansScanner/1.0 (+https://orbittitans-web.jazzfb645.workers.dev/scanner)" },
+    redirect: "follow", // hosts are constants; only the validated address varies
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`upstream ${res.status}`);
