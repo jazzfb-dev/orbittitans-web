@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+<defs><linearGradient id="lime" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E6FF80"/><stop offset=".55" stop-color="#A3E635"/><stop offset="1" stop-color="#5E9E0C"/></linearGradient></defs>
+<g>
+  <path d="M11 44 L5.5 17 L13 31 L19.5 22 L25.5 31 L32 7 L38.5 31 L44.5 22 L51 31 L58.5 17 L53 44 Z" fill="url(#lime)"/>
+  <path d="M32 7 L38.5 31 L44.5 22 L51 31 L58.5 17 L53 44 L32 44 Z" fill="#0B0C0B" opacity=".2"/>
+  <path d="M32 27 L36.5 34 L32 41 L27.5 34 Z" fill="#0B0C0B"/>
+  <path d="M5.5 8.6 L8.4 12.2 L5.5 15.8 L2.6 12.2 Z" fill="url(#lime)"/>
+  <path d="M58.5 8.6 L61.4 12.2 L58.5 15.8 L55.6 12.2 Z" fill="url(#lime)"/>
+  <path d="M11 47.5 H53 L51.6 55 H12.4 Z" fill="url(#lime)"/>
+  <path d="M32 49.2 L34.4 51.25 L32 53.3 L29.6 51.25 Z" fill="#0B0C0B"/>
+</g>
+</svg>
