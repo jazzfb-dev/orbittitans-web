@@ -1,17 +1,29 @@
 # OrbitTitans Telegram automation
 
-One lightweight bot, running inside the existing `orbittitans-web` Worker. No servers, no extra services: a webhook, two daily cron triggers and a small D1 database.
+One lightweight bot, running inside the existing `orbittitans-web` Worker. No servers, no extra services: a webhook, an hourly cron trigger and a small D1 database.
 
 ```
 Telegram ──webhook──▶ /api/telegram ──▶ src/bot/handlers.js ──▶ D1 (orbittitans-bot)
-Cron 14:00 UTC ─────▶ channel post + membership expiry
-Cron 18:00 UTC ─────▶ Vault thread (Mon, Fri)
+Cron hourly ────────▶ UK-time timetable: spark, feature, quiz, Vault talk
 Banners ────────────▶ public/assets/tg/*.jpg (served by the site, sent by URL)
 ```
 
 ## What it does
 
-**Channel · @OrbitTitans_Intel** (daily, 14:00 UTC)
+**Daily timetable** (UK time, follows summer time automatically)
+
+Built around published engagement data: UK commute and lunch peaks, US morning and lunch, and the 13:00 to 17:00 UTC window when crypto audiences on both sides of the Atlantic are most active.
+
+| | Mon–Fri UK | Sat–Sun UK | US East | What |
+|---|---|---|---|---|
+| Spark | 08:00 | 10:00 | 03:00 / 05:00 | One-line tip or fact, text only, in the channel |
+| Feature | 13:00 | 14:00 | 08:00 / 09:00 | The main post with banner (table below) |
+| Quiz | 17:00 | 18:00 | 12:00 / 13:00 | Telegram quiz poll with explanation and a "challenge a friend" button |
+| Vault talk | 19:00 | 19:00 | 14:00 | Discussion prompt in the group. Mon goals and Fri wins get a banner and pin |
+
+Sparks, quizzes and Vault prompts rotate daily (30, 30 and 21 items). Edit the hours in `TIMETABLE` in `src/bot/content.js`.
+
+**Channel features · @OrbitTitans_Intel**
 
 | Day | Post | Art |
 |---|---|---|
@@ -21,7 +33,7 @@ Banners ────────────▶ public/assets/tg/*.jpg (served b
 | Thu | Research Desk: how the desk thinks, with a member CTA | `research` |
 | Fri | Community Pulse: banner plus a native poll | `pulse` |
 | Sat | Titan Terms: one Web3 term in plain English | `terms` |
-| Sun | Orbit Recap: links to every post of the week, plus a share ask | `recap` |
+| Sun | Orbit Recap: links to every feature of the week, plus a share ask (a Start here intro if there is nothing to recap yet) | `recap` / `start` |
 
 Every channel post carries **↗ Share** (links to the post itself), **💬 Discuss in the Vault** and **♛ Join OrbitTitans** (a deep link tagged with the post type, so you can see which posts bring people in). Content rotates by week, so each list runs 6 to 12 weeks before repeating. Market-flavoured posts end with "Education only. Not financial advice."
 
@@ -30,7 +42,7 @@ Every channel post carries **↗ Share** (links to the post itself), **💬 Disc
 **Vault group · @OrbitVault_web**
 
 - One welcome card at a time: new members get a branded welcome with Rules, Channel and bot buttons; the previous welcome and the join/leave notices are tidied away.
-- Monday "Weekly goals" and Friday "Wins & lessons" threads (18:00 UTC, pinned silently) for a collaborative vibe.
+- A daily Vault talk prompt at 19:00 UK, with Monday "Weekly goals" and Friday "Wins & lessons" threads (banner, pinned silently).
 - `/rules`, `/links`, `/invite` in the group.
 - Light anti-spam: links from people who joined less than 24 hours ago are removed.
 
@@ -88,6 +100,6 @@ Group menu: `rules`, `links`, `invite`. Admin menu (admins only): the list above
 ## Change things
 
 - Words: `src/bot/content.js` (library and weekly rhythm) and `src/bot/handlers.js` (bot replies).
-- Times: `triggers.crons` in `wrangler.jsonc` (UTC). Keep `0 18 * * *` as the Vault cron, or update `scheduled()` in `src/worker.js`.
+- Times: `TIMETABLE` in `src/bot/content.js` (UK hours). The Worker runs hourly and checks it.
 - Prices: `TIERS` in `src/bot/core.js`. Keep them in sync with the website.
 - Tests: `npm test` runs the bot offline against a mocked Telegram and an in-memory database.

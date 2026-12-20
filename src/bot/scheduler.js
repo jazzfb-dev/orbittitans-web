@@ -1,9 +1,10 @@
 // Publishing to the channel and the Vault, on schedule or on demand.
 import { api, db, esc, kb, now, t, url, TIERS } from "./core.js";
-import { buildIntro, buildPost, buildRecap, GROUP_SLOTS, SLOTS } from "./content.js";
+import { buildIntro, buildPost, buildQuiz, buildRecap, buildSpark, buildVault, GROUP_SLOTS, londonTime, slotAt, SLOTS } from "./content.js";
 
 const CAPTION_MAX = 1024;
-const day = (d) => d.toISOString().slice(0, 10);
+const day = (d) => londonTime(d).day; // dates follow UK time
+const dow = (d) => londonTime(d).dow;
 
 // Buttons under every channel post. The share button needs the post's own
 // link, so it is added by editing the markup once the message id is known.
@@ -24,12 +25,14 @@ const plain = (html) => String(html || "").replace(/<[^>]+>/g, "").replace(/&lt;
 // Sends a post (evergreen HTML or an admin draft with entities) to a chat.
 // Returns the sent message or null.
 export async function sendPost(env, c, chatId, post, { keyboard = true } = {}) {
-  const photo = t.art(c, post.art);
+  const photo = post.art ? t.art(c, post.art) : null;
   const markup = keyboard ? channelKeyboard(c, post) : undefined;
   const fmt = post.entities ? { entities: post.entities } : { parse_mode: "HTML" };
   const body = post.entities ? post.text : post.caption;
   let msg;
-  if (body.length <= CAPTION_MAX) {
+  if (!post.art) {
+    msg = await api(env, "sendMessage", { chat_id: chatId, text: body, reply_markup: markup, ...fmt, link_preview_options: { is_disabled: true } });
+  } else if (body.length <= CAPTION_MAX) {
     msg = await api(env, "sendPhoto", {
       chat_id: chatId, photo, caption: body, reply_markup: markup,
       ...(post.entities ? { caption_entities: post.entities } : { parse_mode: "HTML" }),
@@ -74,10 +77,10 @@ async function recordPost(env, slot, post, chat, msg) {
 
 // Picks what goes out in today's channel slot.
 export async function channelPostFor(env, c, d = new Date(), { useDrafts = true } = {}) {
-  const slot = SLOTS[d.getUTCDay()];
+  const slot = SLOTS[dow(d)];
   if (slot.kind === "recap") {
     const since = now() - 6.5 * 86400;
-    const posts = await db.all(env, "SELECT title, message_id FROM posts WHERE chat = ? AND message_id IS NOT NULL AND created_at > ? AND kind != 'recap' ORDER BY created_at", `@${c.channel}`, since);
+    const posts = await db.all(env, "SELECT title, message_id FROM posts WHERE chat = ? AND message_id IS NOT NULL AND created_at > ? AND kind NOT IN ('recap', 'intro', 'spark', 'quiz') ORDER BY created_at", `@${c.channel}`, since);
     // Nothing to recap yet (first week): post the channel intro instead.
     return { post: posts.length ? buildRecap(posts, c, d) : buildIntro(c) };
   }
@@ -111,19 +114,56 @@ export async function publishDraftNow(env, c, draft) {
 }
 
 export async function runGroup(env, c, d = new Date()) {
-  const slot = GROUP_SLOTS[d.getUTCDay()];
-  if (!slot) return { skipped: "no group post today" };
+  // Monday goals and Friday wins get a banner and a pin; other days a light Vault talk prompt.
+  const slot = GROUP_SLOTS[dow(d)];
   const key = `${day(d)}:group`;
   const chat = `@${c.group}`;
-  if (!(await claimSlot(env, key, slot.kind))) return { skipped: "already posted" };
-  const post = buildPost(slot.kind, d);
-  const msg = await api(env, "sendPhoto", {
-    chat_id: chat, photo: t.art(c, post.art), caption: post.caption, parse_mode: "HTML",
-    reply_markup: kb([url("📡 Channel", t.channel(c)), url("♛ OrbitTitans bot", t.me(c))]),
-  });
+  const post = slot ? buildPost(slot.kind, d) : buildVault(d);
+  if (!(await claimSlot(env, key, post.kind))) return { skipped: "already posted" };
+  const markup = kb([url("📡 Channel", t.channel(c)), url("♛ OrbitTitans bot", t.me(c))]);
+  const msg = slot
+    ? await api(env, "sendPhoto", { chat_id: chat, photo: t.art(c, post.art), caption: post.caption, parse_mode: "HTML", reply_markup: markup })
+    : await api(env, "sendMessage", { chat_id: chat, text: post.caption, parse_mode: "HTML", reply_markup: markup, link_preview_options: { is_disabled: true } });
   await recordPost(env, key, post, chat, msg);
-  if (msg) await api(env, "pinChatMessage", { chat_id: chat, message_id: msg.message_id, disable_notification: true });
+  if (msg && slot) await api(env, "pinChatMessage", { chat_id: chat, message_id: msg.message_id, disable_notification: true });
   return { ok: !!msg, kind: post.kind };
+}
+
+export async function runSpark(env, c, d = new Date()) {
+  const key = `${day(d)}:spark`;
+  const chat = `@${c.channel}`;
+  const post = buildSpark(d);
+  if (!(await claimSlot(env, key, post.kind))) return { skipped: "already posted" };
+  const msg = await sendPost(env, c, chat, post);
+  await recordPost(env, key, post, chat, msg);
+  return { ok: !!msg, kind: post.kind };
+}
+
+export async function runQuiz(env, c, d = new Date()) {
+  const key = `${day(d)}:quiz`;
+  const chat = `@${c.channel}`;
+  const post = buildQuiz(d);
+  if (!(await claimSlot(env, key, post.kind))) return { skipped: "already posted" };
+  const msg = await api(env, "sendPoll", {
+    chat_id: chat, question: post.quiz.question, options: post.quiz.options.map((text) => ({ text })),
+    type: "quiz", correct_option_id: post.quiz.correct, explanation: post.quiz.explanation, is_anonymous: true,
+    reply_markup: kb([url("↗ Challenge a friend", t.share(t.channel(c), "Can you get today's OrbitTitans quiz right?"))]),
+  });
+  await recordPost(env, key, { ...post, title: esc(post.title) }, chat, msg);
+  return { ok: !!msg, kind: post.kind };
+}
+
+// Called every hour. Runs whatever the UK-time timetable says for this hour.
+export async function runHour(env, c, d = new Date()) {
+  const { slot } = slotAt(d);
+  if (slot === "spark") return runSpark(env, c, d);
+  if (slot === "quiz") return runQuiz(env, c, d);
+  if (slot === "vault") return runGroup(env, c, d);
+  if (slot === "feature") {
+    const [post, expired] = await Promise.all([runChannel(env, c, d), expireMembers(env, c)]);
+    return { ...post, expired };
+  }
+  return { skipped: "nothing scheduled this hour" };
 }
 
 // Removes members whose paid period ended more than a day ago, and tells them kindly.

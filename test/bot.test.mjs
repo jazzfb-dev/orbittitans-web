@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import worker from "../src/worker.js";
-import { buildPost, LIBRARY, SLOTS } from "../src/bot/content.js";
+import { buildPost, buildQuiz, buildSpark, buildVault, DAILY_LIBRARY, LIBRARY, SLOTS } from "../src/bot/content.js";
 import { config } from "../src/bot/core.js";
 
 // Minimal D1 shim over node:sqlite.
@@ -122,9 +122,8 @@ test("admin text becomes a draft; queue then cron publishes it with share button
   assert.equal(env.DB.prepare("SELECT art FROM drafts").first().art, "monday");
   await hook({ callback_query: { id: "c2", from: user(1), data: `d:q:${draft.id}`, message: { message_id: 5, chat: { id: 1 }, photo: [{}] } } });
   calls = [];
-  const tuesday = Date.UTC(2026, 11, 22, 14);
-  await worker.scheduled({ cron: "0 14 * * *", scheduledTime: tuesday }, env, ctx);
-  await Promise.all(waits);
+  const tuesday = Date.UTC(2026, 11, 22, 13); // 13:00 UK feature slot
+  await runHours(tuesday, 1);
   const post = find("sendPhoto")[0].body;
   assert.equal(post.chat_id, "@OrbitTitans_Intel");
   assert.equal(post.caption, "Big news: the Academy opens Monday");
@@ -133,8 +132,7 @@ test("admin text becomes a draft; queue then cron publishes it with share button
   assert.equal(env.DB.prepare("SELECT status FROM drafts").first().status, "posted");
   // The same slot never posts twice.
   calls = []; waits = [];
-  await worker.scheduled({ cron: "0 14 * * *", scheduledTime: tuesday }, env, ctx);
-  await Promise.all(waits);
+  await runHours(tuesday, 1);
   assert.equal(find("sendPhoto").length, 0);
 });
 
@@ -143,24 +141,43 @@ test("non-admins cannot touch drafts", async () => {
   assert.equal(find("answerCallbackQuery")[0].body.text, "Admins only.");
 });
 
-test("a full week of cron runs posts the right things", async () => {
-  const kinds = [];
+const runHours = async (fromUtc, hours) => {
+  for (let h = 0; h < hours; h++) {
+    await worker.scheduled({ cron: "0 * * * *", scheduledTime: fromUtc + h * 3600000 }, env, ctx);
+    await Promise.all(waits);
+  }
+};
+
+test("hourly trigger follows the UK timetable for a whole week", async () => {
+  const log = [];
   for (let i = 0; i < 7; i++) {
     calls = []; waits = [];
-    const d = Date.UTC(2026, 11, 21 + i, 14); // Mon 21 Dec .. Sun 27 Dec
-    await worker.scheduled({ cron: "0 14 * * *", scheduledTime: d }, env, ctx);
-    await worker.scheduled({ cron: "0 18 * * *", scheduledTime: d + 4 * 3600000 }, env, ctx);
-    await Promise.all(waits);
-    kinds.push(find("sendPhoto").map((c) => c.body.photo.split("/").pop()).sort().join("+"));
-    if (i === 4) assert.equal(find("sendPoll").length, 1);
+    await runHours(Date.UTC(2026, 11, 21 + i, 0), 24); // Mon 21 Dec .. Sun 27 Dec (GMT)
+    const out = calls.filter((c) => ["sendPhoto", "sendMessage", "sendPoll"].includes(c.method)).map((c) =>
+      c.method === "sendPhoto" ? c.body.photo.split("/").pop().replace(".jpg", "") : c.method === "sendPoll" ? (c.body.type === "quiz" ? "quiz" : "poll") : /DAILY SPARK/.test(c.body.text) ? "spark" : "vault");
+    log.push(out.join(" "));
     if (i === 6) assert.equal((find("sendPhoto").find((c) => /recap/.test(c.body.photo)).body.caption.match(/▸/g) || []).length, 6);
   }
-  assert.deepEqual(kinds, ["goals.jpg+monday.jpg", "academy.jpg", "safety.jpg", "research.jpg", "pulse.jpg+wins.jpg", "terms.jpg", "recap.jpg"]);
+  assert.deepEqual(log, [
+    "spark monday quiz goals", "spark academy quiz vault", "spark safety quiz vault", "spark research quiz vault",
+    "spark pulse poll quiz wins", "spark terms quiz vault", "spark recap quiz vault",
+  ]);
+  const quiz = calls.find((c) => c.body.type === "quiz").body;
+  assert.equal(quiz.options.length, 4);
+  assert.ok(quiz.explanation.length <= 200 && quiz.question.length <= 300);
+});
+
+test("timetable shifts with British Summer Time", async () => {
+  await runHours(Date.UTC(2027, 5, 14, 0), 24); // Monday 14 June 2027, BST
+  assert.ok(calls.some((c) => /DAILY SPARK/.test(c.body.text || "")));
+  const { slotAt } = await import("../src/bot/content.js");
+  assert.equal(slotAt(new Date(Date.UTC(2027, 5, 14, 7))).slot, "spark"); // 08:00 BST
+  assert.equal(slotAt(new Date(Date.UTC(2026, 11, 21, 8))).slot, "spark"); // 08:00 GMT
+  assert.equal(slotAt(new Date(Date.UTC(2026, 11, 26, 10))).slot, "spark"); // Saturday 10:00
 });
 
 test("a Sunday with nothing to recap posts the channel intro instead", async () => {
-  await worker.scheduled({ cron: "0 14 * * *", scheduledTime: Date.UTC(2026, 11, 20, 14) }, env, ctx);
-  await Promise.all(waits);
+  await runHours(Date.UTC(2026, 11, 20, 14), 1); // Sunday 14:00 UK feature slot
   const post = find("sendPhoto")[0].body;
   assert.match(post.photo, /start\.jpg$/);
   assert.match(post.caption, /Welcome to OrbitTitans/);
@@ -178,6 +195,14 @@ test("every library item renders valid captions for a whole year", () => {
     for (const k of ["goals", "wins"]) assert.ok(buildPost(k, d).caption.length < 1024);
   }
   assert.ok(LIBRARY.academy.length >= 8);
+  for (let day = 0; day < 60; day++) {
+    const d = new Date(Date.UTC(2027, 0, 1 + day));
+    const q = buildQuiz(d).quiz;
+    assert.equal(q.options.length, new Set(q.options).size);
+    assert.ok(q.options.every((o) => o.length <= 100) && q.explanation.length <= 200);
+    assert.ok(buildSpark(d).caption.length < 1024 && buildVault(d).caption.length < 1024);
+  }
+  for (const [question, options, correct] of DAILY_LIBRARY.QUIZ) assert.ok(options[correct], question);
 });
 
 test("Vault welcome: one card at a time, join notice removed, new-member links removed", async () => {
@@ -211,8 +236,7 @@ test("setup sets webhook with secret and opens the admin claim", async () => {
 test("expired members are removed and told kindly", async () => {
   env.MEMBERS_CHAT_ID = "-100123";
   env.DB.prepare("INSERT INTO users (id, first_name, tier, sub_until, created_at) VALUES (8, 'Ed', 'scout', 1, 1)").run();
-  await worker.scheduled({ cron: "0 14 * * *", scheduledTime: Date.UTC(2026, 11, 22, 14) }, env, ctx);
-  await Promise.all(waits);
+  await runHours(Date.UTC(2026, 11, 22, 13), 1);
   assert.equal(find("banChatMember")[0].body.user_id, 8);
   assert.equal(find("unbanChatMember")[0].body.only_if_banned, true);
   assert.equal(env.DB.prepare("SELECT tier FROM users WHERE id = 8").first().tier, null);

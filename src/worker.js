@@ -4,10 +4,10 @@
 //   /api/health            health check
 //   /api/telegram          Telegram webhook (verified by secret header)
 //   /api/telegram/setup    sets webhook, commands and descriptions (needs ?key=)
-//   scheduled()            daily channel and Vault posts (see wrangler.jsonc triggers)
+//   scheduled()            hourly; posts by the UK-time timetable in src/bot/content.js
 import { botToken, config } from "./bot/core.js";
 import { handleUpdate } from "./bot/handlers.js";
-import { expireMembers, runChannel, runGroup } from "./bot/scheduler.js";
+import { runHour } from "./bot/scheduler.js";
 import { setup } from "./bot/setup.js";
 
 function safeEqual(a, b) {
@@ -54,14 +54,7 @@ export default {
   async scheduled(event, env, ctx) {
     if (!botToken(env) || !env.TELEGRAM_WEBHOOK_SECRET) return; // not set up yet
     const c = config(env);
-    const when = new Date(event.scheduledTime);
-    if (event.cron === "0 18 * * *") {
-      ctx.waitUntil(runGroup(env, c, when).then((r) => console.log("vault post", r)));
-    } else {
-      ctx.waitUntil(Promise.all([
-        runChannel(env, c, when).then((r) => console.log("channel post", r)),
-        expireMembers(env, c).then((n) => console.log("expired members", n)),
-      ]));
-    }
+    // One hourly trigger; the timetable in src/bot/content.js picks what runs (UK time).
+    ctx.waitUntil(runHour(env, c, new Date(event.scheduledTime)).then((r) => console.log("scheduled", r)));
   },
 };

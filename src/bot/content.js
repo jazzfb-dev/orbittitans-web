@@ -208,3 +208,154 @@ Say hi in the Vault, and share this channel with one friend who would enjoy it.
 }
 
 export const LIBRARY = LIB;
+
+/* ---------- Daily timetable (UK time, follows summer time) ----------
+ * Built from published engagement data: UK lunch and evening commute peaks,
+ * US morning and lunch, and the 13:00–17:00 UTC window when crypto audiences
+ * on both sides of the Atlantic are most active.
+ *
+ *            UK      US East   US West   What
+ * Weekdays   08:00   03:00     00:00     Daily Spark (UK commute)
+ *            13:00   08:00     05:00     Main feature with banner (UK lunch, US morning)
+ *            17:00   12:00     09:00     Daily quiz (UK commute home, US lunch, peak overlap)
+ *            19:00   14:00     11:00     Vault talk in the group (UK evening, US afternoon)
+ * Weekends   10:00   05:00     02:00     Daily Spark (later lie-in mornings)
+ *            14:00   09:00     06:00     Main feature
+ *            18:00   13:00     10:00     Daily quiz
+ *            19:00   14:00     11:00     Vault talk
+ */
+export const TIMETABLE = {
+  weekday: { 8: "spark", 13: "feature", 17: "quiz", 19: "vault" },
+  weekend: { 10: "spark", 14: "feature", 18: "quiz", 19: "vault" },
+};
+
+export function londonTime(d = new Date()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London", weekday: "short", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23",
+  }).formatToParts(d).map((p) => [p.type, p.value]));
+  return {
+    day: `${parts.year}-${parts.month}-${parts.day}`,
+    dow: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(parts.weekday),
+    hour: Number(parts.hour),
+  };
+}
+
+export function slotAt(d = new Date()) {
+  const t = londonTime(d);
+  const table = t.dow === 0 || t.dow === 6 ? TIMETABLE.weekend : TIMETABLE.weekday;
+  return { ...t, slot: table[t.hour] || null };
+}
+
+const DAY0 = Date.UTC(2026, 0, 1);
+const dayIndex = (d) => Math.floor((d.getTime() - DAY0) / 86400000);
+const daily = (list, d) => list[((dayIndex(d) % list.length) + list.length) % list.length];
+
+const SPARKS = [
+  "Not your keys, not your coins. If an exchange holds it, you hold an IOU.",
+  "A 50% drop needs a 100% gain to recover. Protect the downside first.",
+  "Bitcoin's supply is capped at 21 million. Most of it has already been mined.",
+  "Before you buy, write one sentence on why. If you cannot, wait.",
+  "Stablecoins now move trillions of dollars a year. Quiet rails, big flows.",
+  "Check the contract address on the project's official site, never from a reply or DM.",
+  "Market cap tells you size. Fully diluted value tells you what is still coming.",
+  "Volatility is the price of admission. Position size is how you pay it calmly.",
+  "Layer-2s batch transactions and settle back to the main chain. Cheaper, same security roots.",
+  "The best research habit: note what would make you wrong, before you are right.",
+  "TON is the blockchain behind much of Telegram's crypto ecosystem, including wallets inside the app.",
+  "Gas fees spike when everyone rushes. Patience is often the cheapest transaction.",
+  "A hardware wallet keeps keys offline. Your seed phrase backup matters just as much.",
+  "Unlock schedules move supply. Check them before the market does.",
+  "If a yield looks too high, ask who is paying it and why.",
+  "Diversification protects you from being wrong. Concentration only pays if you are right.",
+  "On-chain data is public. Anyone can verify, so learn to look.",
+  "Read the docs before the hype thread. The docs have to be accurate. Threads do not.",
+  "Two-step verification on Telegram and email takes two minutes and stops most takeovers.",
+  "Revoking old token approvals is basic hygiene. Do it monthly.",
+  "Halvings cut new Bitcoin supply. Demand decides what happens next.",
+  "DCA turns timing stress into a routine. Boring can be a feature.",
+  "Bridges move value between chains and hold big pools. Use official ones only.",
+  "A DAO is only as decentralised as its voting power. Check the top holders.",
+  "Liquidity is what lets you exit. Thin markets look fine until you need to sell.",
+  "Every airdrop that asks for your seed phrase is a scam. Every single one.",
+  "Smart contracts do exactly what the code says, which is not always what the website says.",
+  "Learn one new term a day and in a month you will read research like a pro.",
+  "Your edge is often patience. Most people cannot sit still.",
+  "Community is a moat. Projects with real users survive bear markets.",
+];
+
+// Daily quiz: [question, options, correct index, explanation (max 200 chars)].
+const QUIZ = [
+  ["What is the maximum supply of Bitcoin?", ["21 million", "100 million", "No limit", "1 billion"], 0, "Bitcoin's supply is capped at 21 million coins by its protocol."],
+  ["What does a seed phrase do?", ["Restores your wallet", "Speeds up transactions", "Lowers fees", "Hides your balance"], 0, "Your 12 or 24 words can restore the wallet anywhere. Anyone who has them owns your funds."],
+  ["What is a stablecoin designed to do?", ["Hold a steady value", "Double every year", "Pay staking rewards", "Replace Bitcoin"], 0, "Stablecoins aim to track a reference value, usually one US dollar."],
+  ["What is gas on Ethereum?", ["The fee to process a transaction", "A type of token", "A wallet app", "A mining reward"], 0, "Gas is the fee paid to the network to include and run your transaction."],
+  ["What does DCA stand for?", ["Dollar-cost averaging", "Decentralised crypto asset", "Daily coin allocation", "Digital currency account"], 0, "Dollar-cost averaging means buying a fixed amount on a regular schedule."],
+  ["What does TVL measure?", ["Value deposited in a protocol", "Daily trading volume", "Number of token holders", "Token price change"], 0, "Total value locked is the value of assets deposited in a protocol."],
+  ["Which of these is a Layer-2 network?", ["Arbitrum", "Bitcoin", "TON", "Solana"], 0, "Arbitrum runs on top of Ethereum and settles back to it."],
+  ["A real admin DMs you first offering help. What do you do?", ["Block and report", "Share your wallet", "Send a small test payment", "Click their link"], 0, "Real admins never DM first. Treat it as a scam."],
+  ["What is slippage?", ["Gap between expected and actual price", "A failed transaction", "A wallet bug", "A staking penalty"], 0, "Slippage grows with trade size and thin liquidity."],
+  ["What does FDV stand for?", ["Fully diluted valuation", "Final delivery value", "Fixed daily volume", "Fund deposit value"], 0, "FDV is price × total supply, including tokens not yet unlocked."],
+  ["What is a cold wallet?", ["Keys kept offline", "A wallet with no funds", "An exchange account", "A frozen account"], 0, "Cold wallets keep private keys offline, away from internet threats."],
+  ["What happens in a Bitcoin halving?", ["The block reward is cut in half", "The price halves", "Fees are cut in half", "Supply doubles"], 0, "Roughly every four years, new Bitcoin issued per block is cut in half."],
+  ["What is impermanent loss?", ["Loss from prices moving apart in a pool", "A hacked wallet", "Paying high gas", "A delisted token"], 0, "Liquidity providers can end up worse off than holding if the pooled tokens diverge in price."],
+  ["What currency do Telegram bots use for digital goods?", ["Telegram Stars", "TON only", "Bitcoin", "Credit card only"], 0, "Digital goods sold in bots and Mini Apps are paid in Telegram Stars."],
+  ["What is an oracle in DeFi?", ["A source of outside data on-chain", "A trading bot", "A governance vote", "A type of wallet"], 0, "Oracles bring data such as prices onto the blockchain for smart contracts to use."],
+  ["What is a rug pull?", ["A team draining funds and vanishing", "A price correction", "A network upgrade", "A token burn"], 0, "Watch for anonymous teams, unlocked liquidity and big team allocations."],
+  ["What does staking usually involve?", ["Locking tokens to help secure a network", "Borrowing against a loan", "Mining with a GPU", "Selling at a profit"], 0, "Stakers lock tokens to support the network in return for rewards."],
+  ["What is MEV?", ["Profit from reordering transactions", "A new stablecoin", "A wallet standard", "A mining pool"], 0, "Maximal extractable value is profit bots make by ordering transactions in a block."],
+  ["Which network is closely tied to Telegram's crypto ecosystem?", ["TON", "Cardano", "Polkadot", "Litecoin"], 0, "TON powers wallets and many Mini Apps across Telegram."],
+  ["What does a token approval allow?", ["A contract to move your tokens", "Faster withdrawals", "Lower fees", "Free airdrops"], 0, "Approvals let a contract spend your tokens. Revoke ones you no longer use."],
+  ["What is market cap?", ["Price × circulating supply", "Total trading volume", "Price × total supply", "Number of holders"], 0, "Market cap uses circulating supply. FDV uses total supply."],
+  ["What is a DAO?", ["A group run by token votes", "A crypto exchange", "A type of NFT", "A Layer-2"], 0, "Decentralised autonomous organisations make decisions through token-holder votes."],
+  ["Why do bridges get hacked so often?", ["They hold large pools of funds", "They are always free", "They have no code", "They only use Bitcoin"], 0, "Bridges lock big pools of assets, which makes them high-value targets."],
+  ["What is a whitepaper?", ["A document explaining a project", "A legal contract", "A price chart", "A wallet backup"], 0, "A whitepaper sets out what a project does, why and how. Read it critically."],
+  ["What does 'not your keys, not your coins' mean?", ["Whoever holds the keys controls the coins", "Coins need a password", "Exchanges are always safe", "Keys expire yearly"], 0, "If a platform holds your keys, you are trusting it with your funds."],
+  ["What is a smart contract?", ["Code on a blockchain that runs as written", "A signed PDF", "A legal agreement with a bank", "An exchange listing"], 0, "Smart contracts execute exactly as coded, bugs included."],
+  ["What is liquidity?", ["How easily you can buy or sell", "A token's age", "Total supply", "A staking reward"], 0, "Deep liquidity means you can trade without moving the price much."],
+  ["What is two-step verification?", ["A second code or password to log in", "Two wallets", "A double transaction", "A KYC check"], 0, "Turn it on for Telegram and email. It stops most account takeovers."],
+  ["What is an airdrop?", ["Free tokens sent to users", "A price crash", "A network fee", "A failed trade"], 0, "Real airdrops never ask for your seed phrase."],
+  ["What is circulating supply?", ["Tokens currently tradable", "All tokens ever possible", "Tokens burned", "Tokens held by the team"], 0, "Circulating supply excludes locked or not-yet-issued tokens."],
+];
+
+const VAULT = [
+  "What is one thing in crypto you understood this week that confused you a month ago?",
+  "Which tool or app do you open every day for crypto? Share your favourite.",
+  "What is the best piece of crypto advice you ever got? And the worst?",
+  "If you could ask the research desk one question, what would it be?",
+  "What got you into Web3 in the first place?",
+  "Which project are you learning about right now, and what made you curious?",
+  "What is your number one rule for staying safe on-chain?",
+  "Beginners welcome: drop a question you have been afraid to ask. No judgement here.",
+  "What would you like the next Academy lesson to cover?",
+  "Share a resource (article, video, thread) that taught you something real.",
+  "What is one mistake you made early on that others can avoid?",
+  "Which narrative do you think is overhyped right now, and why?",
+  "How do you decide when to take profit? Share your approach.",
+  "What does a perfect week of learning look like for you?",
+  "Which Telegram Mini Apps or bots do you actually use?",
+  "Hot take time: what is one popular opinion in crypto you disagree with?",
+  "What are you building, studying or testing right now? Tell the Vault.",
+  "How do you filter noise from signal on crypto social media?",
+  "Who in the Vault helped you this week? Give them a shout-out.",
+  "What is one habit that made you a better investor or builder?",
+  "If you could only follow three sources for crypto news, which would they be?",
+];
+
+export function buildSpark(d = new Date()) {
+  const text = esc(daily(SPARKS, d));
+  return { kind: "spark", title: "Daily Spark", art: null, caption: `◇ <b>DAILY SPARK</b>\n\n${text}\n\n<i>Have a good one, Titans.</i> ♛` };
+}
+
+export function buildQuiz(d = new Date()) {
+  const [question, options, correct, explanation] = daily(QUIZ, d);
+  // Rotate the answer position so it is not always the first option.
+  const shift = dayIndex(d) % options.length;
+  const opts = options.map((_, i) => options[(i + shift) % options.length]);
+  return { kind: "quiz", title: question, quiz: { question: `🧠 Daily quiz: ${question}`, options: opts, correct: opts.indexOf(options[correct]), explanation } };
+}
+
+export function buildVault(d = new Date()) {
+  return { kind: "vault", title: "Vault talk", caption: `💬 <b>VAULT TALK</b>\n\n${esc(daily(VAULT, d))}\n\nReply below 👇` };
+}
+
+export const DAILY_LIBRARY = { SPARKS, QUIZ, VAULT };
