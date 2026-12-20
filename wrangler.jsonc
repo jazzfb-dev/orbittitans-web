@@ -9,5 +9,22 @@
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     "run_worker_first": ["/api/*"]
+  },
+  // Telegram bot storage: members, payments, drafts and the post log.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "orbittitans-bot", "database_id": "6dfc42d7-3429-42a7-8f31-723a829075e6", "migrations_dir": "migrations" }
+  ],
+  // UTC. 14:00 = channel post + membership expiry, 18:00 = Vault thread (Mon and Fri).
+  "triggers": { "crons": ["0 14 * * *", "0 18 * * *"] },
+  // Public settings. Secrets (MY_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET) are set
+  // with `npx wrangler secret put` or in the dashboard, never here.
+  "vars": {
+    "BOT_USERNAME": "OrbitTitansBot",
+    "CHANNEL_USERNAME": "OrbitTitans_Intel",
+    "GROUP_USERNAME": "OrbitVault_web",
+    "SITE_URL": "https://orbittitans-web.jazzfb645.workers.dev",
+    "ADMIN_IDS": "",
+    "MEMBERS_CHAT_ID": "",
+    "COUNCIL_CHAT_ID": ""
   }
 }

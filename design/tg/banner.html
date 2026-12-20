@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<!--
+  Telegram post art. One template, many banners.
+  Open as banner.html?t=<type> at 1280x720 (or 640x360 for t=botintro).
+  design/tg/render.mjs renders every type to public/assets/tg/<type>.jpg.
+-->
+<html lang="en"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&family=Inter+Tight:wght@500&family=JetBrains+Mono:wght@500&display=block" rel="stylesheet">
+<style>
+  :root{--bg:#0a0b0a;--gr:#1a1d1a;--grey:#a3a9a0;--lime:#a3e635;--lime2:#c6ff3d;--white:#f2f4ef}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg)}
+  .card{width:1280px;height:720px;position:relative;overflow:hidden;background:var(--bg);color:var(--white);font-family:Unbounded,sans-serif}
+  .grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);background-size:64px 64px;-webkit-mask-image:radial-gradient(70% 90% at 72% 50%,#000,transparent);mask-image:radial-gradient(70% 90% at 72% 50%,#000,transparent)}
+  .glow{position:absolute;width:820px;height:820px;right:-170px;top:-50px;border-radius:50%;background:radial-gradient(circle,rgba(163,230,53,.26),transparent 62%)}
+  .smoke{position:absolute;width:760px;height:760px;left:-360px;top:-420px;border-radius:50%;background:radial-gradient(circle,rgba(140,148,138,.30),transparent 65%)}
+  .grain{position:absolute;inset:0;opacity:.07;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>")}
+  .wrap{position:absolute;left:88px;top:0;bottom:0;width:640px;display:flex;flex-direction:column;justify-content:center}
+  .eb{display:inline-flex;align-items:center;gap:14px;font:500 19px 'JetBrains Mono',monospace;letter-spacing:.22em;color:var(--lime2);text-transform:uppercase}
+  .eb i{width:10px;height:10px;border-radius:50%;background:var(--lime2);box-shadow:0 0 18px var(--lime2)}
+  h1{font-size:84px;line-height:.98;letter-spacing:-.04em;margin:28px 0 0;font-weight:600}
+  h1 em{font-style:normal;background:linear-gradient(135deg,#f0ffb8,#c6ff3d 35%,#8fd81c 70%,#5e9e0c);-webkit-background-clip:text;background-clip:text;color:transparent}
+  p.sub{font:500 27px/1.35 'Inter Tight',sans-serif;color:var(--grey);margin:28px 0 0;max-width:560px}
+  .chips{display:flex;gap:12px;margin-top:34px;flex-wrap:wrap}
+  .chip{font:500 16px 'JetBrains Mono',monospace;letter-spacing:.08em;color:var(--white);border:1px solid rgba(198,255,61,.28);background:rgba(26,29,26,.75);padding:10px 16px;border-radius:999px}
+  .chip b{color:var(--lime2);font-weight:500}
+  .logo{position:absolute;left:88px;bottom:56px;height:34px}
+  .tag{position:absolute;right:72px;bottom:60px;font:500 17px 'JetBrains Mono',monospace;color:var(--grey);letter-spacing:.06em}
+  .tag span{color:var(--lime)}
+  .art{position:absolute;right:40px;top:50%;width:520px;height:520px;transform:translateY(-54%)}
+  .art svg{width:100%;height:100%;overflow:visible}
+  .crown{filter:drop-shadow(0 18px 44px rgba(163,230,53,.5))}
+  /* Compact bot intro picture, 640x360 */
+  .mini{width:640px;height:360px}
+  .mini .wrap{left:44px;width:360px}
+  .mini h1{font-size:44px;margin-top:14px}
+  .mini .eb{font-size:11px;gap:8px}.mini .eb i{width:6px;height:6px}
+  .mini p.sub{font-size:15px;margin-top:14px;max-width:300px}
+  .mini .art{right:10px;width:270px;height:270px}
+  .mini .logo{left:44px;bottom:26px;height:18px}
+  .mini .tag,.mini .chips{display:none}
+  .mini .grid{background-size:32px 32px}
+  .mini .glow{width:420px;height:420px;right:-90px;top:-30px}
+</style></head><body>
+<div class="card" id="card">
+  <div class="smoke"></div><div class="glow"></div><div class="grid"></div>
+  <div class="art" id="art"></div>
+  <div class="wrap"><div class="eb"><i></i><span id="eb"></span></div><h1 id="h1"></h1><p class="sub" id="sub"></p><div class="chips" id="chips"></div></div>
+  <img class="logo" src="../../brand/logo-horizontal.svg" alt="">
+  <div class="tag" id="tag"><span>★</span> t.me/OrbitTitans_Intel</div>
+  <div class="grain"></div>
+</div>
+<script>
+// Crown mark, inlined from brand/logo-mark.svg (64x64 viewBox).
+const CROWN = (x, y, s) => `<g class="crown" transform="translate(${x},${y}) scale(${s})">
+  <path d="M11 44 L5.5 17 L13 31 L19.5 22 L25.5 31 L32 7 L38.5 31 L44.5 22 L51 31 L58.5 17 L53 44 Z" fill="url(#lime)"/>
+  <path d="M32 7 L38.5 31 L44.5 22 L51 31 L58.5 17 L53 44 L32 44 Z" fill="#0B0C0B" opacity=".2"/>
+  <path d="M32 27 L36.5 34 L32 41 L27.5 34 Z" fill="#0B0C0B"/>
+  <rect x="10" y="47" width="44" height="7" rx="2" fill="url(#lime)"/></g>`;
+const DEFS = `<defs><linearGradient id="lime" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E6FF80"/><stop offset=".55" stop-color="#A3E635"/><stop offset="1" stop-color="#5E9E0C"/></linearGradient>
+  <linearGradient id="fade" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c6ff3d" stop-opacity=".9"/><stop offset="1" stop-color="#c6ff3d" stop-opacity=".08"/></linearGradient></defs>`;
+const L = "rgba(198,255,61,", G = "rgba(163,169,160,";
+
+// Motifs: each returns SVG content for a 520x520 box, centre 260,260.
+const M = {
+  orbit: () => `
+    <ellipse cx="260" cy="260" rx="240" ry="96" fill="none" stroke="${L}.35)" stroke-width="1.5" transform="rotate(-18 260 260)"/>
+    <ellipse cx="260" cy="260" rx="190" ry="190" fill="none" stroke="${G}.22)" stroke-dasharray="3 9"/>
+    <ellipse cx="260" cy="260" rx="250" ry="70" fill="none" stroke="${L}.18)" transform="rotate(28 260 260)"/>
+    <circle cx="482" cy="190" r="9" fill="#c6ff3d"/><circle cx="70" cy="320" r="5" fill="${L}.7)"/><circle cx="300" cy="72" r="4" fill="#f2f4ef"/>
+    ${CROWN(150, 135, 3.4)}`,
+  steps: () => `${[0,1,2,3,4].map(i=>`<rect x="${70+i*78}" y="${400-i*62}" width="64" height="${60+i*62}" rx="10" fill="${i===4?'url(#lime)':'#1a1d1a'}" stroke="${L}${.12+i*.08})"/>`).join("")}
+    <path d="M70 360 C 200 330 300 230 450 120" fill="none" stroke="#c6ff3d" stroke-width="2" stroke-dasharray="6 8"/>
+    ${CROWN(395, 40, 1.4)}`,
+  shield: () => `
+    <circle cx="260" cy="260" r="220" fill="none" stroke="${G}.2)" stroke-dasharray="2 10"/>
+    <circle cx="260" cy="260" r="170" fill="none" stroke="${L}.3)" stroke-width="1.5"/>
+    <path d="M260 92 L390 140 V250 C390 340 330 400 260 430 C190 400 130 340 130 250 V140 Z" fill="#111311" stroke="url(#fade)" stroke-width="3"/>
+    ${CROWN(196, 200, 2)}
+    <circle cx="430" cy="110" r="6" fill="#c6ff3d"/><circle cx="96" cy="400" r="4" fill="${L}.7)"/>`,
+  bars: () => `
+    ${[120,180,150,240,210,300,280,370].map((h,i)=>`<rect x="${50+i*54}" y="${450-h}" width="34" height="${h}" rx="6" fill="${i===7?'url(#lime)':'#1a1d1a'}" stroke="${L}.18)"/>`).join("")}
+    <polyline points="67,320 121,262 175,292 229,200 283,232 337,140 391,162 445,70" fill="none" stroke="#c6ff3d" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="445" cy="70" r="9" fill="#c6ff3d"/>
+    <line x1="40" y1="452" x2="490" y2="452" stroke="${G}.35)"/>
+    ${CROWN(60, 40, 1.3)}`,
+  poll: () => `${[["A",.78],["B",.52],["C",.31]].map(([k,v],i)=>`
+    <rect x="40" y="${110+i*110}" width="440" height="78" rx="16" fill="#111311" stroke="${L}${i===0?.45:.15})"/>
+    <rect x="40" y="${110+i*110}" width="${440*v}" height="78" rx="16" fill="${i===0?'url(#lime)':'#1f231f'}" opacity="${i===0?.9:1}"/>
+    <text x="68" y="${158+i*110}" font-family="JetBrains Mono" font-size="24" fill="${i===0?'#0a0b0a':'#f2f4ef'}">${k}</text>`).join("")}
+    ${CROWN(380, 20, 1.3)}`,
+  code: () => `
+    <text x="20" y="330" font-family="JetBrains Mono" font-size="260" fill="${L}.16)">{</text>
+    <text x="350" y="330" font-family="JetBrains Mono" font-size="260" fill="${L}.16)">}</text>
+    ${["gas","TVL","L2","DAO","APY","seed"].map((w,i)=>`<text x="${130+(i%2)*130}" y="${170+Math.floor(i/2)*90}" font-family="JetBrains Mono" font-size="34" fill="${i===1?'#c6ff3d':'#f2f4ef'}" opacity="${i===1?1:.75}">${w}</text>`).join("")}
+    ${CROWN(205, 395, 1.6)}`,
+  timeline: () => `
+    <line x1="80" y1="60" x2="80" y2="470" stroke="${L}.3)" stroke-width="2"/>
+    ${["MON","TUE","WED","THU","FRI","SAT","SUN"].map((d,i)=>`<circle cx="80" cy="${70+i*66}" r="${i===6?11:7}" fill="${i===6?'#c6ff3d':'#1a1d1a'}" stroke="#c6ff3d"/>
+    <text x="110" y="${78+i*66}" font-family="JetBrains Mono" font-size="20" fill="${i===6?'#c6ff3d':'#a3a9a0'}">${d}</text>
+    <rect x="190" y="${60+i*66}" width="${[210,170,240,150,200,180,260][i]}" height="20" rx="10" fill="${i===6?'url(#lime)':'#1a1d1a'}"/>`).join("")}`,
+  people: () => `
+    <circle cx="260" cy="260" r="200" fill="none" stroke="${G}.22)" stroke-dasharray="3 9"/>
+    ${[0,1,2,3,4,5].map(i=>{const a=i*Math.PI/3-Math.PI/2,x=260+200*Math.cos(a),y=260+200*Math.sin(a);return `<line x1="260" y1="260" x2="${x}" y2="${y}" stroke="${L}.22)"/><circle cx="${x}" cy="${y}" r="26" fill="#111311" stroke="${L}${i===1?.9:.35})" stroke-width="2"/><circle cx="${x}" cy="${y-5}" r="8" fill="${i===1?'#c6ff3d':'#a3a9a0'}"/><path d="M${x-13} ${y+15} q13 -16 26 0" fill="none" stroke="${i===1?'#c6ff3d':'#a3a9a0'}" stroke-width="3"/>`}).join("")}
+    ${CROWN(196, 190, 2)}`,
+  megaphone: () => `
+    ${[90,150,210].map((r,i)=>`<path d="M${330+r*.2} ${260-r} A ${r} ${r} 0 0 1 ${330+r*.2} ${260+r}" fill="none" stroke="${L}${.5-i*.14})" stroke-width="3"/>`).join("")}
+    <path d="M70 210 L250 120 V400 L70 310 Z" fill="#111311" stroke="url(#fade)" stroke-width="3"/>
+    <rect x="40" y="205" width="40" height="110" rx="10" fill="url(#lime)"/>
+    ${CROWN(110, 225, 1.2)}`,
+  live: () => `
+    <rect x="40" y="90" width="440" height="300" rx="28" fill="#111311" stroke="${L}.35)" stroke-width="2"/>
+    <circle cx="90" cy="135" r="10" fill="#ff4d4d"/><text x="112" y="143" font-family="JetBrains Mono" font-size="22" fill="#f2f4ef">LIVE</text>
+    ${[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17].map(i=>`<rect x="${86+i*20}" y="${290-[30,60,90,50,110,70,40,120,80,100,60,130,70,40,90,50,30,20][i]}" width="10" height="${[30,60,90,50,110,70,40,120,80,100,60,130,70,40,90,50,30,20][i]}" rx="5" fill="${i%5===1?'#c6ff3d':'rgba(198,255,61,.45)'}"/>`).join("")}
+    <rect x="200" y="410" width="120" height="16" rx="8" fill="#1a1d1a"/>
+    ${CROWN(395, 20, 1.3)}`,
+  link: () => `
+    <rect x="60" y="150" width="400" height="220" rx="28" fill="#111311" stroke="url(#fade)" stroke-width="3"/>
+    <text x="96" y="232" font-family="JetBrains Mono" font-size="24" fill="#a3a9a0">your invite</text>
+    <text x="96" y="290" font-family="JetBrains Mono" font-size="30" fill="#c6ff3d">t.me/OrbitTitansBot</text>
+    <text x="96" y="330" font-family="JetBrains Mono" font-size="24" fill="#f2f4ef" opacity=".7">?start=ref_…</text>
+    <circle cx="440" cy="130" r="54" fill="url(#lime)"/><text x="440" y="146" text-anchor="middle" font-family="Unbounded" font-weight="700" font-size="44" fill="#0a0b0a">★</text>
+    ${CROWN(90, 30, 1.4)}`,
+  target: () => `
+    ${[210,150,90].map((r,i)=>`<circle cx="260" cy="260" r="${r}" fill="none" stroke="${L}${.2+i*.15})" stroke-width="${2+i}"/>`).join("")}
+    <circle cx="260" cy="260" r="34" fill="url(#lime)"/>
+    <line x1="460" y1="60" x2="282" y2="238" stroke="#f2f4ef" stroke-width="4"/><path d="M460 60 l-34 6 l28 28 z" fill="#f2f4ef"/>
+    ${CROWN(40, 380, 1.3)}`,
+  trophy: () => `
+    <path d="M170 110 H350 V200 C350 270 310 310 260 320 C210 310 170 270 170 200 Z" fill="#111311" stroke="url(#fade)" stroke-width="3"/>
+    <path d="M170 140 H110 C110 210 150 240 180 240 M350 140 H410 C410 210 370 240 340 240" fill="none" stroke="${L}.45)" stroke-width="3"/>
+    <rect x="240" y="320" width="40" height="60" fill="#1a1d1a"/><rect x="180" y="380" width="160" height="34" rx="8" fill="url(#lime)"/>
+    ${CROWN(212, 150, 1.5)}
+    ${[[80,80],[450,90],[60,330],[470,320],[260,60]].map(([x,y])=>`<path d="M${x} ${y-10} L${x+3} ${y-3} L${x+10} ${y} L${x+3} ${y+3} L${x} ${y+10} L${x-3} ${y+3} L${x-10} ${y} L${x-3} ${y-3} Z" fill="#c6ff3d"/>`).join("")}`,
+};
+
+// Every banner the bot uses. Keep the type names in sync with src/bot/art.js.
+const T = {
+  monday:   ["Weekly briefing", "Monday <em>Orbit.</em>", "The week ahead, in focus. Themes, dates and what we are watching.", "orbit", ["<b>◆</b> MONDAY", "WEEKLY FOCUS"]],
+  academy:  ["Titan Academy", "Learn one thing <em>that compounds.</em>", "Short lessons from wallet basics to DeFi strategy.", "steps", ["<b>◎</b> LESSON", "2 MIN READ"]],
+  safety:   ["Safety check", "Protect your <em>keys.</em>", "One habit a week that keeps scammers out of your orbit.", "shield", ["<b>◈</b> SECURITY", "SELF-CUSTODY"]],
+  research: ["Research desk", "Clear theses. <em>Named risks.</em>", "How the desk thinks, and what members read this week.", "bars", ["<b>▲</b> RESEARCH", "MEMBERS"]],
+  pulse:    ["Community pulse", "Your vote <em>shapes the orbit.</em>", "One quick poll. Tap an answer and see where the room stands.", "poll", ["<b>●</b> POLL", "10 SEC"]],
+  terms:    ["Titan terms", "Web3, <em>decoded.</em>", "One term, one plain-English answer. No jargon left behind.", "code", ["<b>{ }</b> GLOSSARY", "SAVE IT"]],
+  recap:    ["Orbit recap", "The week <em>in one place.</em>", "Everything from the channel this week, plus one way to help us grow.", "timeline", ["<b>↺</b> RECAP", "SHARE IT"]],
+  welcome:  ["The Vault", "Welcome to <em>the Vault.</em>", "Say hi, ask anything and build with people who take Web3 seriously.", "people", ["<b>♛</b> COMMUNITY", "BE KIND"]],
+  invite:   ["Referral programme", "Bring a <em>Titan.</em>", "Share your personal link. Earn in Stars when friends join the club.", "link", ["<b>★</b> STARS", "EVERY RENEWAL"]],
+  announce: ["Announcement", "News from <em>the orbit.</em>", "Something new is live. Here is what it means for you.", "megaphone", ["<b>◆</b> UPDATE", "READ FIRST"]],
+  live:     ["Live session", "Join <em>the room.</em>", "Live AMAs and strategy sessions with the research desk.", "live", ["<b>●</b> LIVE", "Q&amp;A"]],
+  start:    ["Start here", "Intelligence for <em>the next orbit.</em>", "Free channel, Vault community and the members club, all on Telegram.", "orbit", ["<b>01</b> CHANNEL", "<b>02</b> VAULT", "<b>03</b> CLUB"]],
+  goals:    ["Vault thread", "Weekly <em>goals.</em>", "Say what you will learn or build this week. We will check in Friday.", "target", ["<b>◆</b> MONDAY", "THREAD"]],
+  wins:     ["Vault thread", "Wins &amp; <em>lessons.</em>", "Big or small, share what moved this week. Lessons count too.", "trophy", ["<b>★</b> FRIDAY", "THREAD"]],
+  members:  ["Memberships", "Choose <em>your orbit.</em>", "Scout ★250 · Pro ★750 · Council ★2,500 a month, paid in Telegram Stars.", "steps", ["<b>★</b> SCOUT", "<b>★</b> PRO", "<b>♛</b> COUNCIL"]],
+  botintro: ["OrbitTitans", "Enter <em>the orbit.</em>", "Research, academy and community. Paid in Stars.", "orbit", []],
+};
+
+const t = new URLSearchParams(location.search).get("t") || "monday";
+const [eb, h1, sub, art, chips] = T[t];
+document.getElementById("eb").textContent = eb;
+document.getElementById("h1").innerHTML = h1;
+document.getElementById("sub").textContent = sub;
+document.getElementById("chips").innerHTML = chips.map(c => `<span class="chip">${c}</span>`).join("");
+document.getElementById("art").innerHTML = `<svg viewBox="0 0 520 520">${DEFS}${M[art]()}</svg>`;
+if (t === "botintro") document.getElementById("card").classList.add("mini");
+window.TYPES = Object.keys(T);
+</script>
+</body></html>

@@ -64,9 +64,12 @@ public/            Static site served by Workers Static Assets
   _headers         Security and cache headers
   assets/brand/    Logo and icons used by the site
   assets/og.jpg    Social share image
-src/worker.js      Worker for /api/* (health check today, bot webhooks later)
+src/worker.js      Worker for /api/*: health check, Telegram webhook, cron posts
+src/bot/           Bot logic, content library and scheduler
+migrations/        D1 schema for the bot
+test/              Offline bot tests (npm test)
 brand/             Full logo kit, Telegram avatar and PNG exports
-design/            Share image source and logo generator
+design/            Share image source, logo generator and Telegram banners (design/tg)
 wrangler.jsonc     Cloudflare config
 ```
 
@@ -106,8 +109,8 @@ Add a custom domain under *Workers & Pages → orbittitans-web → Settings → 
 
 ## Roadmap
 
-- [ ] Telegram bot webhook in `src/worker.js` (Stars invoices, `successful_payment`, invite links)
-- [ ] D1 database for members, subscriptions and referrals
+- [x] Telegram bot: channel autoposting, Vault welcome, Stars subscriptions, referrals (see [docs/telegram.md](docs/telegram.md))
+- [x] D1 database for members, subscriptions and referrals
 - [ ] Telegram Mini App dashboard with TON Connect
 - [ ] Research archive pages
 
