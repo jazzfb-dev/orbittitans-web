@@ -1,0 +1,36 @@
+/* Website utilities (scanner, academy, watch, members). Loaded after
+   styles.css; reuses its variables and buttons. */
+.web-main { max-width: 880px; margin: 0 auto; padding: 110px 20px 40px; }
+.web-main h1 { font-size: clamp(28px, 6vw, 44px); margin-bottom: 12px; }
+.web-main h2 { font-size: clamp(20px, 4vw, 28px); margin: 36px 0 10px; }
+.web-main p, .web-main li { color: var(--text-dim); }
+.web-nav { display: flex; gap: 16px; flex-wrap: wrap; }
+.web-nav a[aria-current="page"] { color: var(--lime-300); }
+.web-footer { max-width: 880px; margin: 0 auto; padding: 24px 20px 48px; border-top: 1px solid var(--line); font-size: 14px; }
+.web-footer a { color: var(--text-dim); }
+.card { background: var(--black-800); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 18px; margin: 14px 0; }
+.card h3 { margin: 0 0 6px; font-size: 18px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.grid .card { margin: 0; }
+.badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; border: 1px solid var(--line-strong); }
+.badge--green { color: #a3e635; border-color: rgba(163,230,53,.5); }
+.badge--amber { color: #fbbf24; border-color: rgba(251,191,36,.5); }
+.badge--red { color: #f87171; border-color: rgba(248,113,113,.5); }
+.badge--grey { color: var(--text-dim); }
+.checks { list-style: none; padding: 0; }
+.checks li { padding: 8px 0; border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: baseline; }
+.checks .mark { font-family: var(--font-mono); flex: 0 0 22px; }
+.mark--pass { color: #a3e635; } .mark--fail { color: #f87171; } .mark--unknown { color: var(--text-faint); }
+form.tool { display: flex; gap: 10px; flex-wrap: wrap; margin: 18px 0; }
+form.tool input[type="text"], form.tool input[type="search"], form.tool select, form.tool textarea {
+  background: var(--black-800); color: var(--text); border: 1px solid var(--line-strong);
+  border-radius: 12px; padding: 12px 14px; font: inherit; min-height: 48px;
+}
+form.tool input[type="text"], form.tool input[type="search"] { flex: 1 1 260px; font-family: var(--font-mono); font-size: 15px; }
+form.tool textarea { flex: 1 1 100%; min-height: 90px; }
+.notice { border: 1px solid rgba(251,191,36,.45); background: rgba(251,191,36,.07); border-radius: var(--radius-sm); padding: 14px 18px; margin: 16px 0; }
+.disclaimer { font-size: 14px; color: var(--text-faint); border-top: 1px solid var(--line); padding-top: 14px; margin-top: 28px; }
+.mono-addr { font-family: var(--font-mono); word-break: break-all; font-size: 14px; }
+.search-row { margin: 18px 0; }
+.search-row input { width: 100%; background: var(--black-800); color: var(--text); border: 1px solid var(--line-strong); border-radius: 12px; padding: 12px 14px; font: inherit; min-height: 48px; }
+@media (max-width: 720px) { .web-nav { display: none; } .web-main { padding-top: 92px; } }
