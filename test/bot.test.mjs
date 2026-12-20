@@ -241,3 +241,22 @@ test("expired members are removed and told kindly", async () => {
   assert.equal(find("unbanChatMember")[0].body.only_if_banned, true);
   assert.equal(env.DB.prepare("SELECT tier FROM users WHERE id = 8").first().tier, null);
 });
+
+test("/launch sets descriptions, posts and pins both welcomes once", async () => {
+  await hook(dm(user(1), "/launch"));
+  const desc = find("setChatDescription");
+  assert.equal(desc.length, 2);
+  assert.ok(desc.every((d) => d.body.description.length <= 255));
+  assert.deepEqual(find("sendPhoto").map((p) => p.body.chat_id), ["@OrbitTitans_Intel", "@OrbitVault_web"]);
+  assert.equal(find("pinChatMessage").length, 2);
+  assert.match(find("sendMessage").at(-1).body.text, /✅ Vault welcome pinned/);
+  calls = [];
+  await hook(dm(user(1), "/launch"));
+  assert.equal(find("sendPhoto").length, 0);
+  await hook(dm(user(9), "/launch")); // non-admins get nothing
+  assert.equal(find("setChatDescription").length, 0);
+  // After launch, an empty Sunday posts a lesson instead of a second intro.
+  calls = []; waits = [];
+  await runHours(Date.UTC(2026, 11, 20, 14), 1);
+  assert.match(find("sendPhoto")[0].body.photo, /academy\.jpg$/);
+});
