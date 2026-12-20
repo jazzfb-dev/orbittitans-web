@@ -4,6 +4,7 @@ import { buildPost, buildQuiz, buildSpark, buildVault, SLOTS } from "./content.j
 import { channelPostFor, publishDraftNow, runChannel, sendPost } from "./scheduler.js";
 import { setAdminCommands } from "./setup.js";
 import { launch } from "./launch.js";
+import { premiumCallback, premiumCommand } from "./premium/index.js";
 
 const ARTS = ["announce", "monday", "research", "academy", "safety", "live", "invite", "members"];
 const RULES_SHORT = "Vault rules: 1) Be kind. 2) No spam, shilling or paid promos. 3) No DMs selling anything. 4) Admins never DM first. 5) Education only, not financial advice.";
@@ -38,7 +39,7 @@ Intelligence for the next orbit: research, a crypto academy and a community of s
 Where would you like to start?`;
 }
 const startKeyboard = (c) => kb(
-  [cb("♛ Memberships", "m:tiers")],
+  [cb("♛ Memberships", "m:tiers"), cb("🏛 Members hub", "hub")],
   [url("📡 Free channel", t.channel(c)), url("💬 The Vault", t.group(c))],
   [cb("🤝 Invite friends", "m:invite"), cb("❔ Help", "m:help")],
 );
@@ -135,6 +136,7 @@ Send me any text to draft a channel post.
     caption: `<b>How can I help?</b>
 
 /start  main menu
+/hub  members hub: academy, research, events, tools
 /invite  your personal invite link
 /subscription  your membership
 /support <i>message</i>  talk to the team
@@ -214,6 +216,7 @@ async function onPrivate(m, env, c) {
     }
     if (!command && text) return newDraft(env, c, m);
   }
+  if (command && (await premiumCommand(env, c, m, command, arg))) return;
   if (!command && text) {
     return api(env, "sendMessage", { chat_id: m.chat.id, text: "Thanks for the message! To reach the team, write /support followed by your question. Or tap /start for the menu." });
   }
@@ -390,6 +393,7 @@ async function onCallback(q, env, c) {
   const answer = (extra = {}) => api(env, "answerCallbackQuery", { callback_query_id: q.id, ...extra });
 
   if (data === "rules") return answer({ text: RULES_SHORT, show_alert: true });
+  if (await premiumCallback(env, c, q)) return;
 
   // Menus edit the photo card in place; from a plain text message they send a new card.
   const edit = (view, art) => (q.message?.photo
