@@ -1,5 +1,5 @@
 // Handles every Telegram update: private chats, the Vault group, payments and admin tools.
-import { adminIds, api, cb, db, esc, isAdmin, kb, mention, now, refCode, refId, SUB_PERIOD, t, TIERS, touchUser, url } from "./core.js";
+import { adminIds, api, cb, db, esc, isAdmin, kb, mention, now, paidChats, refCode, refId, SUB_PERIOD, t, TIERS, touchUser, url } from "./core.js";
 import { buildPost, buildQuiz, buildSpark, buildVault, SLOTS } from "./content.js";
 import { channelPostFor, publishDraftNow, runChannel, sendPost } from "./scheduler.js";
 import { setAdminCommands } from "./setup.js";
@@ -103,7 +103,9 @@ Send me any text to draft a channel post.
 /postnow  publish today's feature now
 /stats  members, payments and referrals
 /launch  set chat descriptions and pin welcome posts
-/reply <i>id text</i>  answer a support message` : "";
+/reply <i>id text</i>  answer a support message
+/refund <i>id</i>  refund and cancel a membership
+/setmembers  (in a private group) make it the members group` : "";
   return {
     caption: `<b>How can I help?</b>
 
@@ -158,6 +160,7 @@ async function onPrivate(m, env, c) {
       return api(env, "sendMessage", { chat_id: m.chat.id, text: r.ok ? `Posted ${r.kind} to the channel. ✓` : "That did not post. Check the bot is an admin in the channel." });
     }
     if (command === "/stats") return stats(env, m.chat.id);
+    if (command === "/refund") return refund(env, c, m.chat.id, Number(rest[0]));
     if (command === "/launch") {
       const report = await launch(env, c, arg === "again");
       return api(env, "sendMessage", { chat_id: m.chat.id, text: report, parse_mode: "HTML", link_preview_options: { is_disabled: true } });
@@ -271,6 +274,23 @@ async function preview(env, c, chatId, kind) {
   const { post } = await channelPostFor(env, c, tomorrow);
   await api(env, "sendMessage", { chat_id: chatId, text: `Tomorrow's feature (${post.kind}). Also try /preview spark, quiz, vault, academy, safety, research, pulse, terms or monday.` });
   return sendPost(env, c, chatId, post, { keyboard: false });
+}
+
+// Cancels a member's Stars subscription, refunds their latest payment and removes their access.
+async function refund(env, c, chatId, userId) {
+  const say = (text) => api(env, "sendMessage", { chat_id: chatId, text, parse_mode: "HTML" });
+  if (!userId) return say("Use: <code>/refund &lt;user id&gt;</code>. Your own id is in /whoami.");
+  const p = await db.first(env, "SELECT * FROM payments WHERE user_id = ? ORDER BY created_at DESC LIMIT 1", userId);
+  if (!p) return say("No payment found for that user.");
+  await api(env, "editUserStarSubscription", { user_id: userId, telegram_payment_charge_id: p.charge_id, is_canceled: true });
+  const refunded = await api(env, "refundStarPayment", { user_id: userId, telegram_payment_charge_id: p.charge_id });
+  await db.run(env, "UPDATE users SET tier = NULL, sub_until = NULL WHERE id = ?", userId);
+  const paid = await paidChats(env, c);
+  for (const chat of [paid.members, paid.council].filter(Boolean)) {
+    await api(env, "banChatMember", { chat_id: chat, user_id: userId, until_date: now() + 60 });
+    await api(env, "unbanChatMember", { chat_id: chat, user_id: userId, only_if_banned: true });
+  }
+  return say(refunded ? `Refunded ★${p.amount}, cancelled the subscription and removed access. ✓` : "Cancelled and removed access, but the refund did not go through (it may already be refunded).");
 }
 
 async function stats(env, chatId) {
@@ -387,6 +407,7 @@ Glad you are here. Quick start:
       reply_markup: kb([url("📡 Channel", t.channel(c)), url("♛ Bot", t.me(c))], [url("🌐 Website", c.site)]),
     });
   }
+  if (command === "/setmembers" || command === "/setcouncil") return linkPaidChat(env, c, m, command === "/setcouncil" ? "council" : "members");
   if (command === "/invite") {
     return api(env, "sendMessage", {
       chat_id: m.chat.id, text: "Get your personal invite link in a private chat with me. 🤝", reply_to_message_id: m.message_id,
@@ -403,6 +424,27 @@ Glad you are here. Quick start:
       await api(env, "deleteMessage", { chat_id: m.chat.id, message_id: m.message_id });
     }
   }
+}
+
+// Run inside a private group by an admin to make it the paid members (or Council) group.
+async function linkPaidChat(env, c, m, which) {
+  const reply = (text) => api(env, "sendMessage", { chat_id: m.chat.id, text, parse_mode: "HTML" });
+  if (!(await isAdmin(env, c, m.from.id))) return;
+  if (m.chat.username) return reply("This group has a public link, so anyone could join for free. Make it private first (Group settings › Group type › Private), then send the command again.");
+  const me = await api(env, "getMe");
+  const rights = me ? await api(env, "getChatMember", { chat_id: m.chat.id, user_id: me.id }) : null;
+  const missing = [];
+  if (rights?.status !== "administrator") missing.push("make me an admin");
+  else {
+    if (!rights.can_invite_users) missing.push("Invite users");
+    if (!rights.can_restrict_members) missing.push("Ban users");
+  }
+  if (missing.length) return reply(`Almost there. Please ${missing.length === 1 && missing[0] === "make me an admin" ? "make me an admin" : `turn on <b>${missing.join("</b> and <b>")}</b> for me`} in this group, then send the command again.`);
+  await db.set(env, which === "council" ? "council_chat" : "members_chat", String(m.chat.id));
+  await api(env, "deleteMessage", { chat_id: m.chat.id, message_id: m.message_id });
+  return reply(which === "council"
+    ? "♛ <b>Council room linked.</b> Council members get a one-time invite here after they pay, and are removed if their membership ends."
+    : "♛ <b>Members group linked.</b> Every paid member gets a one-time invite here after they pay, and is removed a day after their membership ends.");
 }
 
 /* ---------- Payments (Telegram Stars) ---------- */
@@ -432,7 +474,8 @@ async function onPayment(m, env, c) {
   }
 
   // Single-use invite links that expire in a day, so they cannot be passed around.
-  const chats = [c.membersChat, tierKey === "council" ? c.councilChat : ""].filter(Boolean);
+  const paid = await paidChats(env, c);
+  const chats = [paid.members, tierKey === "council" ? paid.council : ""].filter(Boolean);
   const buttons = [];
   for (const [i, chat] of chats.entries()) {
     const link = await api(env, "createChatInviteLink", { chat_id: chat, name: `${tier.name} ${u.id}`.slice(0, 32), member_limit: 1, expire_date: now() + 86400 });
@@ -449,7 +492,7 @@ async function onPayment(m, env, c) {
     await api(env, "sendMessage", { chat_id: row.referred_by, parse_mode: "HTML", text: `🎉 Someone you invited just joined <b>${tier.name}</b>. Thank you for growing the orbit! Tap /invite to see your stats.` });
   }
   for (const id of await adminIds(env, c)) {
-    await api(env, "sendMessage", { chat_id: id, parse_mode: "HTML", text: `★ New <b>${tier.name}</b> member: ${mention(u)} (★${p.total_amount})${buttons.length ? "" : "\nNo MEMBERS_CHAT_ID set, so send their access by hand."}` });
+    await api(env, "sendMessage", { chat_id: id, parse_mode: "HTML", text: `★ New <b>${tier.name}</b> member: ${mention(u)} (★${p.total_amount})${buttons.length ? "" : "\nNo members group linked yet, so send their access by hand (or run /setmembers in the private group)."}` });
   }
 }
 

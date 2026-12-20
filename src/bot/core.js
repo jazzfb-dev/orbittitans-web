@@ -104,3 +104,11 @@ export async function adminIds(env, c) {
   const claimed = (await db.get(env, "admins")) || "";
   return [...new Set([...c.admins, ...claimed.split(",").filter(Boolean).map(Number)])];
 }
+
+// Private paid chats: set in wrangler.jsonc, or linked from Telegram with /setmembers and /setcouncil.
+export async function paidChats(env, c) {
+  return {
+    members: c.membersChat || (await db.get(env, "members_chat")) || "",
+    council: c.councilChat || (await db.get(env, "council_chat")) || "",
+  };
+}

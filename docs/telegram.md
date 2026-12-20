@@ -54,7 +54,7 @@ Every channel post carries **↗ Share** (links to the post itself), **💬 Disc
 - Referrals: `/invite` gives a personal link (`?start=ref_<code>`), a share button and live counts. The site's `?ref=CODE` already passes through.
 - `/subscription`, `/support <message>` (forwarded to admins, who answer with `/reply <id> <text>`), `/rules`, `/help`.
 
-**Admin tools** (shown only in admins' own chat with the bot): `/schedule`, `/preview [kind]`, `/postnow`, `/stats`, `/reply`, `/launch`.
+**Admin tools** (shown only in admins' own chat with the bot): `/schedule`, `/preview [kind]`, `/postnow`, `/stats`, `/reply`, `/refund`, `/launch`, and `/setmembers` / `/setcouncil` inside a private group.
 
 ## Setup (about 10 minutes)
 
@@ -71,7 +71,8 @@ The D1 database `orbittitans-bot` already exists with its tables, and `wrangler.
 5. **Run setup.** Open `https://orbittitans-web.jazzfb645.workers.dev/api/telegram/setup?key=<TELEGRAM_WEBHOOK_SECRET>`. It sets the webhook, every command menu, descriptions, the menu button and suggested admin rights, and returns `getWebhookInfo`. Safe to run again any time.
 6. **Claim admin.** Within an hour of step 5, send `/claim` to the bot. You become admin and get the admin command menu. (Or put your id from `/whoami` in `ADMIN_IDS` in `wrangler.jsonc`.)
 7. **Bot picture.** In @BotFather → Edit Bot → Edit Description Picture, upload `public/assets/tg/botintro.jpg` (640×360). The profile photo is `brand/telegram-avatar.png`.
-8. **Paid chats (when ready).** Create private groups for members and the Council, add the bot as admin, and put their ids in `MEMBERS_CHAT_ID` and `COUNCIL_CHAT_ID` in `wrangler.jsonc`. Until then, the bot tells new members that access is being set up and pings you.
+8. **Paid chats.** Create a private group (no public link) for members, add the bot as admin with **Invite users** and **Ban users**, and send `/setmembers` inside it. For a separate Council room, do the same and send `/setcouncil`. Until a group is linked, the bot tells new members that access is being set up and pings you. (`MEMBERS_CHAT_ID` and `COUNCIL_CHAT_ID` in `wrangler.jsonc` still work and take priority.)
+10. **Test a purchase.** Buy Scout yourself from the bot, check you get the invite, then send `/refund <your id>` to get the Stars back and cancel.
 
 9. **Launch the chats.** Send `/launch` to the bot. It sets the channel and Vault descriptions, then posts and pins a welcome message in each with buttons. The bot needs **Change info** and **Pin messages** in both chats. `/launch again` repeats it.
 

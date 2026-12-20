@@ -20,6 +20,7 @@ export const ADMIN_COMMANDS = [
   { command: "stats", description: "Admin: members, Stars and referrals" },
   { command: "launch", description: "Admin: set descriptions, pin welcomes" },
   { command: "reply", description: "Admin: answer a support message" },
+  { command: "refund", description: "Admin: refund and cancel a membership" },
   { command: "whoami", description: "Show your Telegram id" },
 ];
 const GROUP_COMMANDS = [
