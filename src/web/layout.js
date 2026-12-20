@@ -21,6 +21,7 @@ export const NAV = [
   ["/glossary", "Glossary"],
   ["/watch", "Project Watch"],
   ["/archive", "Archive"],
+  ["/orbit", "The Orbit"],
   ["/member", "Member"],
 ];
 
