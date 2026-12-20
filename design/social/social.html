@@ -37,6 +37,7 @@ const B = "../../brand/";
 const SIZES = {
   "avatar-crown": [1080, 1080], "avatar-lime": [1080, 1080], "avatar-orbit": [1080, 1080],
   "avatar-channel": [1080, 1080], "avatar-vault": [1080, 1080], "avatar-bot": [1080, 1080],
+  "avatar-members": [1080, 1080], "avatar-council": [1080, 1080], "avatar-premium": [1080, 1080],
   "x-header": [1500, 500], "youtube-banner": [2560, 1440], "linkedin-cover": [2256, 382],
   "facebook-cover": [1702, 630], "discord-banner": [960, 540],
   "instagram-post": [1080, 1080], "instagram-story": [1080, 1920],
@@ -62,7 +63,21 @@ const label = (text, y, size) => `<div class="label" style="top:${y}px;font-size
 const avatar = (labelText) => bg(.5, .5, 1000, -.1, -.2, 1) + ring(540, 540, 860, true) + orbit(540, 540, 470, 150, -18, .3) + dot(965, 380, 22) +
   mark(540, labelText ? 500 : 540, 520) + (labelText ? label(labelText, 770, 64) : "");
 
+// Premium avatars for the paid groups: lime-gold metal ring, star crest, deeper glow.
+const premium = (labelText, star = "★") => `
+  <div class="abs" style="inset:0;background:radial-gradient(circle at 50% 42%,#1d2612 0%,#0f130c 45%,#070807 75%)"></div>
+  <div class="glow" style="left:540px;top:470px;width:1100px;height:1100px;background:radial-gradient(circle,rgba(198,255,61,.38),transparent 60%)"></div>
+  <div class="abs" style="left:90px;top:90px;width:900px;height:900px;border-radius:50%;padding:14px;background:conic-gradient(from 200deg,#5e9e0c,#e6ff80,#a3e635,#f6ffd0,#8fd81c,#5e9e0c,#c6ff3d,#5e9e0c);-webkit-mask:radial-gradient(circle,transparent 436px,#000 437px);mask:radial-gradient(circle,transparent 436px,#000 437px)"></div>
+  <div class="abs" style="left:132px;top:132px;width:816px;height:816px;border-radius:50%;border:2px dashed rgba(198,255,61,.28)"></div>
+  ${[0,1,2,3,4,5,6,7,8,9,10,11].map(i=>{const a=i*Math.PI/6,x=540+468*Math.cos(a),y=540+468*Math.sin(a);return `<div class="dot" style="left:${x-5}px;top:${y-5}px;width:10px;height:10px;opacity:${i%3?0.5:1}"></div>`}).join("")}
+  <div class="abs" style="left:0;right:0;top:150px;text-align:center;font:600 64px Unbounded;color:#c6ff3d;text-shadow:0 0 40px rgba(198,255,61,.8)">${star}</div>
+  ${mark(540, labelText ? 520 : 560, 470)}
+  ${labelText ? `<div class="abs" style="left:50%;top:770px;transform:translateX(-50%);padding:14px 38px;border-radius:999px;background:linear-gradient(135deg,#e6ff80,#a3e635 55%,#5e9e0c);color:#0a0b0a;font:500 50px 'JetBrains Mono',monospace;letter-spacing:.24em;box-shadow:0 0 50px rgba(198,255,61,.5)">${labelText}</div>` : ""}`;
+
 const L = {
+  "avatar-members": () => premium("MEMBERS"),
+  "avatar-council": () => premium("COUNCIL", "♛"),
+  "avatar-premium": () => premium("", "★"),
   "avatar-crown": () => bg(.5, .5, 1000, -.1, -.2, 1) + mark(540, 540, 600),
   "avatar-orbit": () => avatar(""),
   "avatar-lime": () => `<div class="abs" style="inset:0;background:radial-gradient(circle at 35% 25%,#e6ff80,#c6ff3d 40%,#8fd81c 80%,#5e9e0c)"></div>` + mark(540, 540, 600, "logo-mark-black.svg", ""),

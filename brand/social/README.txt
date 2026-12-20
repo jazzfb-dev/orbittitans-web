@@ -7,6 +7,9 @@ PROFILE PICTURES (1080x1080, safe for round crops)
   avatar-channel.jpg   Telegram channel  @OrbitTitans_Intel  (INTEL)
   avatar-vault.jpg     Telegram group    @OrbitVault_web     (VAULT)
   avatar-bot.jpg       Telegram bot      @ObritTitansBot     (BOT)
+  avatar-members.jpg   Private paid members group (premium ring, MEMBERS badge)
+  avatar-council.jpg   Council room (premium ring, COUNCIL badge)
+  avatar-premium.jpg   Premium icon without a label
 
 HEADERS AND COVERS
   x-header.jpg         X / Twitter header, 1500x500 (text kept clear of the avatar, bottom left)
