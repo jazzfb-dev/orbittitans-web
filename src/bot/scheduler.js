@@ -1,5 +1,5 @@
 // Publishing to the channel and the Vault, on schedule or on demand.
-import { api, db, esc, GRACE, kb, now, t, url, TIERS } from "./core.js";
+import { adminIds, api, db, esc, GRACE, kb, now, t, url, TIERS } from "./core.js";
 import { removeFromPaidChats } from "./handlers.js";
 import { buildIntro, buildPost, buildQuiz, buildRecap, buildSpark, buildVault, GROUP_SLOTS, londonTime, slotAt, SLOTS } from "./content.js";
 
@@ -175,8 +175,18 @@ export async function runHour(env, c, d = new Date()) {
 export async function expireMembers(env, c) {
   const due = await db.all(env, "SELECT id, tier FROM users WHERE tier IS NOT NULL AND sub_until IS NOT NULL AND sub_until + bonus_days * 86400 < ? LIMIT 200", now() - GRACE);
   for (const u of due) {
-    if (!(await removeFromPaidChats(env, c, u.id))) continue;
-    await db.run(env, "UPDATE users SET tier = NULL WHERE id = ?", u.id);
+    if (!(await removeFromPaidChats(env, c, u.id))) {
+      // Removal unconfirmed: keep the tier so tomorrow's sweep retries, and
+      // tell the admins instead of failing silently.
+      console.warn(`expiry removal failed for user ${u.id}; will retry next sweep`);
+      for (const id of await adminIds(env, c)) {
+        await api(env, "sendMessage", { chat_id: id, parse_mode: "HTML", text: `⚠️ Could not remove expired member <code>${u.id}</code> from the paid chats. Check the bot still has Ban users there. It will retry on the next daily sweep.` });
+      }
+      continue;
+    }
+    // Bonus days extended this membership once; consume them so a later
+    // membership does not get them again.
+    await db.run(env, "UPDATE users SET tier = NULL, bonus_days = 0 WHERE id = ?", u.id);
     const tier = TIERS[u.tier];
     await api(env, "sendMessage", {
       chat_id: u.id, parse_mode: "HTML",

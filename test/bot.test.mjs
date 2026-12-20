@@ -363,3 +363,82 @@ test("expiry keeps members queued when removal fails, and bonus days extend acce
   await runHours(Date.UTC(2026, 11, 23, 13), 1);
   assert.equal(env.DB.prepare("SELECT tier FROM users WHERE id = 8").first().tier, null);
 });
+
+test("expiry: unknown getChatMember failure keeps member queued and alerts admins, then retries", async () => {
+  env.MEMBERS_CHAT_ID = "-100123";
+  const past = Math.floor(Date.now() / 1000) - 10 * 86400;
+  env.DB.prepare("INSERT INTO users (id, first_name, tier, sub_until, bonus_days, created_at) VALUES (8, 'Ed', 'scout', ?, 7, 1)").bind(past).run();
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u, init) => (String(u).endsWith("/getChatMember")
+    ? new Response(JSON.stringify({ ok: false, error_code: 403, description: "Forbidden: bot is not a member of the supergroup chat" }))
+    : realFetch(u, init));
+  await runHours(Date.UTC(2026, 11, 22, 13), 1);
+  globalThis.fetch = realFetch;
+  const row = env.DB.prepare("SELECT tier, bonus_days FROM users WHERE id = 8").first();
+  assert.equal(row.tier, "scout"); // not silently cleared while removal is unconfirmed
+  assert.equal(row.bonus_days, 7); // not consumed until removal actually happens
+  assert.equal(find("banChatMember").length, 0);
+  assert.ok(find("sendMessage").some((c) => c.body.chat_id === 1 && /Could not remove expired member/.test(c.body.text)));
+  calls = []; waits = [];
+  await runHours(Date.UTC(2026, 11, 23, 13), 1); // next sweep retries and succeeds
+  assert.equal(find("banChatMember")[0].body.user_id, 8);
+  const after = env.DB.prepare("SELECT tier, bonus_days FROM users WHERE id = 8").first();
+  assert.equal(after.tier, null);
+  assert.equal(after.bonus_days, 0);
+});
+
+test("expiry: user not found counts as confirmed removal", async () => {
+  env.MEMBERS_CHAT_ID = "-100123";
+  env.DB.prepare("INSERT INTO users (id, first_name, tier, sub_until, bonus_days, created_at) VALUES (8, 'Ed', 'scout', 1, 0, 1)").run();
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u, init) => (String(u).endsWith("/getChatMember")
+    ? new Response(JSON.stringify({ ok: false, error_code: 400, description: "Bad Request: user not found" }))
+    : realFetch(u, init));
+  await runHours(Date.UTC(2026, 11, 22, 13), 1);
+  globalThis.fetch = realFetch;
+  assert.equal(env.DB.prepare("SELECT tier FROM users WHERE id = 8").first().tier, null);
+  assert.equal(find("banChatMember").length, 0);
+  assert.ok(!find("sendMessage").some((c) => /Could not remove/.test(c.body.text || "")));
+});
+
+test("referral bonus extends one membership once, then is gone on rejoin", async () => {
+  env.MEMBERS_CHAT_ID = "-100123";
+  await hook(dm(user(42), "/start"));
+  env.DB.prepare("UPDATE users SET bonus_days = 7 WHERE id = 42").run(); // earned, unused
+  await hook(pay(42, "scout", 250, "b1"));
+  let row = env.DB.prepare("SELECT tier, sub_until, bonus_days FROM users WHERE id = 42").first();
+  assert.equal(row.tier, "scout");
+  assert.equal(row.bonus_days, 7); // applying to this membership
+  assert.ok(row.sub_until + row.bonus_days * 86400 > row.sub_until);
+  // Membership plus bonus runs out; the sweep consumes the bonus.
+  env.DB.prepare("UPDATE users SET sub_until = ? WHERE id = 42").bind(Math.floor(Date.now() / 1000) - 10 * 86400).run();
+  await runHours(Date.UTC(2026, 11, 22, 13), 1);
+  row = env.DB.prepare("SELECT tier, bonus_days FROM users WHERE id = 42").first();
+  assert.equal(row.tier, null);
+  assert.equal(row.bonus_days, 0);
+  // Rejoining does not get the same bonus days again.
+  await hook(pay(42, "scout", 250, "b2"));
+  row = env.DB.prepare("SELECT tier, sub_until, bonus_days FROM users WHERE id = 42").first();
+  assert.equal(row.tier, "scout");
+  assert.equal(row.bonus_days, 0);
+  assert.ok(row.sub_until > Math.floor(Date.now() / 1000));
+});
+
+test("refund consumes bonus days and keeps removal retryable on unknown failure", async () => {
+  env.MEMBERS_CHAT_ID = "-100123";
+  await hook(pay(7, "scout", 250, "r1"));
+  env.DB.prepare("UPDATE users SET bonus_days = 7 WHERE id = 7").run();
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u, init) => (String(u).endsWith("/getChatMember")
+    ? new Response(JSON.stringify({ ok: false, error_code: 403, description: "Forbidden: bot is not a member of the supergroup chat" }))
+    : realFetch(u, init));
+  await hook(dm(user(1), "/refund 7"));
+  globalThis.fetch = realFetch;
+  let row = env.DB.prepare("SELECT tier, sub_until, bonus_days FROM users WHERE id = 7").first();
+  assert.equal(row.tier, "scout"); // kept so the expiry sweep retries removal
+  assert.equal(row.sub_until, 0);
+  assert.equal(row.bonus_days, 0); // consumed by the refund
+  await runHours(Date.UTC(2026, 11, 22, 13), 1);
+  row = env.DB.prepare("SELECT tier FROM users WHERE id = 7").first();
+  assert.equal(row.tier, null);
+});

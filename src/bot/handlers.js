@@ -1,5 +1,5 @@
 // Handles every Telegram update: private chats, the Vault group, payments and admin tools.
-import { accessUntil, activeTier, adminIds, api, cb, db, esc, isAdmin, kb, mention, now, paidChats, REFERRAL_BONUS_DAYS, refCode, refId, SUB_PERIOD, t, TIERS, touchUser, url } from "./core.js";
+import { accessUntil, activeTier, adminIds, api, apiDetailed, cb, db, esc, GRACE, isAdmin, kb, mention, now, paidChats, REFERRAL_BONUS_DAYS, refCode, refId, SUB_PERIOD, t, TIERS, touchUser, url } from "./core.js";
 import { buildPost, buildQuiz, buildSpark, buildVault, SLOTS } from "./content.js";
 import { channelPostFor, publishDraftNow, runChannel, sendPost } from "./scheduler.js";
 import { setAdminCommands } from "./setup.js";
@@ -332,19 +332,35 @@ async function refund(env, c, chatId, userId) {
   for (const s of perTier) await api(env, "editUserStarSubscription", { user_id: userId, telegram_payment_charge_id: s.charge_id, is_canceled: true });
   const refunded = await api(env, "refundStarPayment", { user_id: userId, telegram_payment_charge_id: p.charge_id });
   const removed = await removeFromPaidChats(env, c, userId);
-  await db.run(env, "UPDATE users SET tier = NULL, sub_until = NULL WHERE id = ?", userId);
+  // Bonus days are consumed with the refunded membership, so they cannot
+  // extend a later one. If removal failed, keep the tier with an elapsed
+  // sub_until so the daily expiry sweep retries the removal.
+  if (removed) await db.run(env, "UPDATE users SET tier = NULL, sub_until = NULL, bonus_days = 0 WHERE id = ?", userId);
+  else await db.run(env, "UPDATE users SET sub_until = 0, bonus_days = 0 WHERE id = ?", userId);
   return say(`${refunded ? `Refunded ★${p.amount}` : "The refund did not go through (it may already be refunded)"}, cancelled the subscription${removed ? " and removed access" : ", but could not remove them from every paid chat. Check the bot still has Ban users there"}. ${refunded && removed ? "✓" : "⚠️"}`);
 }
 
+// True only when every paid chat confirms the user is out. A "user not found"
+// error counts as confirmed; any other failure (bot lost admin, API error)
+// returns false so callers keep the member queued for a retry instead of
+// silently clearing their tier while they stay in the chat.
 export async function removeFromPaidChats(env, c, userId) {
   const paid = await paidChats(env, c);
+  const notFound = (d) => /user not found|member not found|PARTICIPANT_ID_INVALID|USER_ID_INVALID/i.test(d || "");
   let ok = true;
   for (const chat of [paid.members, paid.council].filter(Boolean)) {
-    const member = await api(env, "getChatMember", { chat_id: chat, user_id: userId });
-    if (!member || ["left", "kicked"].includes(member.status)) continue;
-    const banned = await api(env, "banChatMember", { chat_id: chat, user_id: userId, until_date: now() + 60 });
+    const { result: member, description } = await apiDetailed(env, "getChatMember", { chat_id: chat, user_id: userId });
+    if (!member) {
+      if (!notFound(description)) ok = false;
+      continue;
+    }
+    if (["left", "kicked"].includes(member.status)) continue;
+    const banned = await apiDetailed(env, "banChatMember", { chat_id: chat, user_id: userId, until_date: now() + 60 });
+    if (!banned.result) {
+      if (!notFound(banned.description)) ok = false;
+      continue;
+    }
     await api(env, "unbanChatMember", { chat_id: chat, user_id: userId, only_if_banned: true });
-    ok = ok && !!banned;
   }
   return ok;
 }
@@ -583,7 +599,14 @@ async function onPayment(m, env, c) {
   const firstEver = !(await db.first(env, "SELECT 1 AS x FROM payments WHERE user_id = ? AND charge_id != ?", u.id, p.telegram_payment_charge_id));
   const row = await db.first(env, "SELECT referred_by FROM users WHERE id = ?", u.id);
   if (row?.referred_by && firstEver) {
-    await db.run(env, "UPDATE users SET bonus_days = bonus_days + ? WHERE id = ?", REFERRAL_BONUS_DAYS, row.referred_by);
+    const inviter = await db.first(env, "SELECT tier, sub_until, bonus_days FROM users WHERE id = ?", row.referred_by);
+    if (inviter?.tier && accessUntil(inviter) + GRACE < now()) {
+      // Their access already ended and the sweep is about to consume the old
+      // bonus. Start the newly earned days from today instead of losing them.
+      await db.run(env, "UPDATE users SET sub_until = ?, bonus_days = ? WHERE id = ?", now(), REFERRAL_BONUS_DAYS, row.referred_by);
+    } else {
+      await db.run(env, "UPDATE users SET bonus_days = bonus_days + ? WHERE id = ?", REFERRAL_BONUS_DAYS, row.referred_by);
+    }
     await api(env, "sendMessage", { chat_id: row.referred_by, parse_mode: "HTML", text: `🎉 Someone you invited just joined <b>${tier.name}</b>. You earned <b>+${REFERRAL_BONUS_DAYS} days</b> of membership access. Thank you for growing the orbit! Tap /invite to see your stats.` });
   }
   for (const id of await adminIds(env, c)) {
