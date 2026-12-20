@@ -51,7 +51,7 @@ async function authors(env, c, ids) {
   const marks = uniq.map(() => "?").join(",");
   const rows = await safeAll(env,
     `SELECT u.id, u.tier, u.sub_until, u.bonus_days, f.display_name, f.helpful FROM users u
-     LEFT JOIN forum_profiles f ON f.user_id = u.id WHERE u.id IN (${marks})`, ...uniq);
+     LEFT JOIN orbit_profiles f ON f.user_id = u.id WHERE u.id IN (${marks})`, ...uniq);
   const team = new Set(await adminIds(env, c).catch(() => []));
   const out = {};
   for (const r of rows) out[r.id] = { id: r.id, name: r.display_name || "Titan", tier: activeTier(r), team: team.has(Number(r.id)), helpful: Number(r.helpful || 0) };
@@ -86,7 +86,7 @@ const rulesCard = `<details class="card orb-rules"><summary><strong>House rules<
 async function homeBody(env, c, v, url) {
   const rank = v?.rank ?? 0;
   const visible = SPACES.filter((s) => canRead(s, rank)).map((s) => s.key);
-  const counts = Object.fromEntries((await safeAll(env, "SELECT space, COUNT(*) AS n, MAX(last_at) AS last FROM forum_threads WHERE hidden = 0 GROUP BY space")).map((r) => [r.space, r]));
+  const counts = Object.fromEntries((await safeAll(env, "SELECT space, COUNT(*) AS n, MAX(last_at) AS last FROM orbit_threads WHERE hidden = 0 GROUP BY space")).map((r) => [r.space, r]));
   const spaces = SPACES.map((s) => {
     const open = canRead(s, rank);
     const n = counts[s.key]?.n || 0;
@@ -98,7 +98,7 @@ async function homeBody(env, c, v, url) {
   }).join("");
   const marks = visible.map(() => "?").join(",");
   const latest = visible.length ? await safeAll(env,
-    `SELECT * FROM forum_threads WHERE hidden = 0 AND space IN (${marks}) ORDER BY last_at DESC LIMIT 12`, ...visible) : [];
+    `SELECT * FROM orbit_threads WHERE hidden = 0 AND space IN (${marks}) ORDER BY last_at DESC LIMIT 12`, ...visible) : [];
   const who_ = await authors(env, c, latest.map((t) => t.user_id));
   const login = url.searchParams.get("login");
   const loginMsg = login ? `<p class="notice" role="status">${login === "cancelled" ? "Telegram login was cancelled." : "Telegram login didn't finish. Please try again."}</p>` : "";
@@ -152,7 +152,7 @@ async function spaceBody(env, c, v, key, url) {
   const args = [key];
   let where = "space = ? AND hidden = 0";
   if (tag) { where += " AND (',' || tags || ',') LIKE ?"; args.push(`%,${tag},%`); }
-  const rows = await safeAll(env, `SELECT * FROM forum_threads WHERE ${where} ORDER BY pinned DESC, last_at DESC LIMIT ? OFFSET ?`, ...args, PAGE_SIZE + 1, (pageNo - 1) * PAGE_SIZE);
+  const rows = await safeAll(env, `SELECT * FROM orbit_threads WHERE ${where} ORDER BY pinned DESC, last_at DESC LIMIT ? OFFSET ?`, ...args, PAGE_SIZE + 1, (pageNo - 1) * PAGE_SIZE);
   const more = rows.length > PAGE_SIZE;
   const list = rows.slice(0, PAGE_SIZE);
   const a = await authors(env, c, list.map((t) => t.user_id));
@@ -242,17 +242,17 @@ function postCard(post, a, thread, v, counts, mine, img) {
 }
 
 async function threadBody(env, c, v, id) {
-  const thread = await safeFirst(env, "SELECT * FROM forum_threads WHERE id = ?", id);
+  const thread = await safeFirst(env, "SELECT * FROM orbit_threads WHERE id = ?", id);
   if (!thread) return null;
   const space = SPACE[thread.space];
   const rank = v?.rank ?? 0;
   if (!canRead(space, rank)) return lockedBody(space, v, c, env, `/orbit/t/${id}`);
   if (thread.hidden === 2 && !v?.team && v?.id !== thread.user_id) return null;
-  const posts = await safeAll(env, "SELECT * FROM forum_posts WHERE thread_id = ? ORDER BY id LIMIT 500", id);
+  const posts = await safeAll(env, "SELECT * FROM orbit_posts WHERE thread_id = ? ORDER BY id LIMIT 500", id);
   const ids = posts.map((p) => p.id);
   const marks = ids.map(() => "?").join(",");
-  const reacts = ids.length ? await safeAll(env, `SELECT post_id, kind, COUNT(*) AS n FROM forum_reactions WHERE post_id IN (${marks}) GROUP BY post_id, kind`, ...ids) : [];
-  const mineRows = v && ids.length ? await safeAll(env, `SELECT post_id, kind FROM forum_reactions WHERE user_id = ? AND post_id IN (${marks})`, v.id, ...ids) : [];
+  const reacts = ids.length ? await safeAll(env, `SELECT post_id, kind, COUNT(*) AS n FROM orbit_reactions WHERE post_id IN (${marks}) GROUP BY post_id, kind`, ...ids) : [];
+  const mineRows = v && ids.length ? await safeAll(env, `SELECT post_id, kind FROM orbit_reactions WHERE user_id = ? AND post_id IN (${marks})`, v.id, ...ids) : [];
   const counts = {}, mine = {};
   for (const r of reacts) (counts[r.post_id] ||= {})[r.kind] = r.n;
   for (const r of mineRows) (mine[r.post_id] ||= new Set()).add(r.kind);
@@ -294,15 +294,15 @@ ${replyForm}
 }
 
 async function profileBody(env, c, v, id) {
-  const prof = await safeFirst(env, "SELECT * FROM forum_profiles WHERE user_id = ?", id);
+  const prof = await safeFirst(env, "SELECT * FROM orbit_profiles WHERE user_id = ?", id);
   if (!prof) return null;
   const a = (await authors(env, c, [id]))[id];
   const rank = v?.rank ?? 0;
   const visible = SPACES.filter((s) => canRead(s, rank)).map((s) => s.key);
   const marks = visible.map(() => "?").join(",");
-  const threads = await safeAll(env, `SELECT * FROM forum_threads WHERE user_id = ? AND hidden = 0 AND space IN (${marks}) ORDER BY created_at DESC LIMIT 20`, id, ...visible);
-  const stats = await safeFirst(env, "SELECT COUNT(*) AS posts FROM forum_posts WHERE user_id = ? AND hidden = 0", id);
-  const best = await safeFirst(env, "SELECT COUNT(*) AS n FROM forum_threads WHERE best_post_id IN (SELECT id FROM forum_posts WHERE user_id = ?)", id);
+  const threads = await safeAll(env, `SELECT * FROM orbit_threads WHERE user_id = ? AND hidden = 0 AND space IN (${marks}) ORDER BY created_at DESC LIMIT 20`, id, ...visible);
+  const stats = await safeFirst(env, "SELECT COUNT(*) AS posts FROM orbit_posts WHERE user_id = ? AND hidden = 0", id);
+  const best = await safeFirst(env, "SELECT COUNT(*) AS n FROM orbit_threads WHERE best_post_id IN (SELECT id FROM orbit_posts WHERE user_id = ?)", id);
   return {
     title: `${a.name} · The Orbit`,
     desc: `${a.name} on The Orbit, the OrbitTitans community.`,
@@ -329,9 +329,9 @@ async function searchBody(env, c, v, url) {
   if (fts && visible.length) {
     rows = await safeAll(env,
       `SELECT p.id AS post_id, p.body, p.is_op, t.id, t.title, t.space, t.replies, t.last_at, t.user_id, t.tags, t.pinned, t.locked, t.best_post_id
-       FROM forum_search s JOIN forum_posts p ON p.id = s.post_id JOIN forum_threads t ON t.id = p.thread_id
-       WHERE forum_search MATCH ? AND p.hidden = 0 AND t.hidden = 0 AND t.space IN (${visible.map(() => "?").join(",")})
-       ORDER BY bm25(forum_search) LIMIT 30`, fts, ...visible);
+       FROM orbit_search s JOIN orbit_posts p ON p.id = s.post_id JOIN orbit_threads t ON t.id = p.thread_id
+       WHERE orbit_search MATCH ? AND p.hidden = 0 AND t.hidden = 0 AND t.space IN (${visible.map(() => "?").join(",")})
+       ORDER BY bm25(orbit_search) LIMIT 30`, fts, ...visible);
   }
   const seen = new Set();
   const results = rows.filter((r) => (seen.has(r.id) ? false : seen.add(r.id)));
@@ -406,7 +406,7 @@ async function imageOwned(env, v, imageId) {
   if (imageId == null || imageId === "") return null;
   const id = Number(imageId);
   if (!Number.isSafeInteger(id)) return undefined;
-  const row = await safeFirst(env, "SELECT id FROM forum_images WHERE id = ? AND user_id = ?", id, v.id);
+  const row = await safeFirst(env, "SELECT id FROM orbit_images WHERE id = ? AND user_id = ?", id, v.id);
   return row ? id : undefined;
 }
 
@@ -429,9 +429,9 @@ async function apiThread(request, env, c, url) {
   if (!v.team && !(await rateLimit(env, `orb:thread:${v.id}`, ...RATE.thread))) return slow();
   const tags = cleanTags(b.tags).join(",");
   const t = now();
-  const ins = await env.DB.prepare("INSERT INTO forum_threads (space, user_id, title, tags, created_at, last_at) VALUES (?, ?, ?, ?, ?, ?)").bind(space.key, v.id, title, tags, t, t).run();
+  const ins = await env.DB.prepare("INSERT INTO orbit_threads (space, user_id, title, tags, created_at, last_at) VALUES (?, ?, ?, ?, ?, ?)").bind(space.key, v.id, title, tags, t, t).run();
   const threadId = Number(ins.meta.last_row_id);
-  const post = await env.DB.prepare("INSERT INTO forum_posts (thread_id, user_id, body, image_id, is_op, created_at) VALUES (?, ?, ?, ?, 1, ?)").bind(threadId, v.id, body, imageId, t).run();
+  const post = await env.DB.prepare("INSERT INTO orbit_posts (thread_id, user_id, body, image_id, is_op, created_at) VALUES (?, ?, ?, ?, 1, ?)").bind(threadId, v.id, body, imageId, t).run();
   await reindex(env, Number(post.meta.last_row_id));
   return json({ ok: true, threadId, url: `/orbit/t/${threadId}` });
 }
@@ -440,7 +440,7 @@ async function apiReply(request, env, c, url) {
   const { res, v } = await guard(request, env, c, url);
   if (res) return res;
   const b = await readJson(request, 16384);
-  const thread = await safeFirst(env, "SELECT * FROM forum_threads WHERE id = ?", Number(b?.threadId));
+  const thread = await safeFirst(env, "SELECT * FROM orbit_threads WHERE id = ?", Number(b?.threadId));
   if (!thread || thread.hidden === 2) return err("not_found", "That thread doesn't exist any more.", 404);
   if (!canRead(SPACE[thread.space], v.rank)) return err("forbidden", "You can't post in that space.", 403);
   if (thread.locked && !v.team) return err("locked", "This thread is locked.", 403);
@@ -453,15 +453,15 @@ async function apiReply(request, env, c, url) {
   if (imageId === undefined) return err("bad_image", "That image upload wasn't found. Try attaching it again.");
   if (!(await rateLimit(env, `orb:post:${v.id}`, ...RATE.post))) return slow();
   const t = now();
-  const ins = await env.DB.prepare("INSERT INTO forum_posts (thread_id, user_id, body, image_id, created_at) VALUES (?, ?, ?, ?, ?)").bind(thread.id, v.id, body, imageId, t).run();
+  const ins = await env.DB.prepare("INSERT INTO orbit_posts (thread_id, user_id, body, image_id, created_at) VALUES (?, ?, ?, ?, ?)").bind(thread.id, v.id, body, imageId, t).run();
   const postId = Number(ins.meta.last_row_id);
-  await safeRun(env, "UPDATE forum_threads SET replies = replies + 1, last_at = ? WHERE id = ?", t, thread.id);
+  await safeRun(env, "UPDATE orbit_threads SET replies = replies + 1, last_at = ? WHERE id = ?", t, thread.id);
   await reindex(env, postId);
   return json({ ok: true, postId, url: `/orbit/t/${thread.id}#p${postId}` });
 }
 
 async function postAndThread(env, postId) {
-  return safeFirst(env, "SELECT p.*, t.space, t.locked, t.user_id AS thread_user, t.best_post_id FROM forum_posts p JOIN forum_threads t ON t.id = p.thread_id WHERE p.id = ?", postId);
+  return safeFirst(env, "SELECT p.*, t.space, t.locked, t.user_id AS thread_user, t.best_post_id FROM orbit_posts p JOIN orbit_threads t ON t.id = p.thread_id WHERE p.id = ?", postId);
 }
 
 async function apiReact(request, env, c, url) {
@@ -473,11 +473,11 @@ async function apiReact(request, env, c, url) {
   if (!kind || !p || p.hidden === 2 || !canRead(SPACE[p.space], v.rank)) return err("not_found", "That post isn't available.", 404);
   if (p.user_id === v.id) return err("own_post", "You can't react to your own post.");
   if (!(await rateLimit(env, `orb:react:${v.id}`, ...RATE.react))) return slow();
-  const had = await safeFirst(env, "SELECT 1 AS x FROM forum_reactions WHERE post_id = ? AND user_id = ? AND kind = ?", p.id, v.id, kind);
-  if (had) await safeRun(env, "DELETE FROM forum_reactions WHERE post_id = ? AND user_id = ? AND kind = ?", p.id, v.id, kind);
-  else await safeRun(env, "INSERT OR IGNORE INTO forum_reactions (post_id, user_id, kind, created_at) VALUES (?, ?, ?, ?)", p.id, v.id, kind, now());
-  if (HELPFUL_KINDS.has(kind)) await safeRun(env, "UPDATE forum_profiles SET helpful = MAX(0, helpful + ?) WHERE user_id = ?", had ? -1 : 1, p.user_id);
-  const n = Number((await safeFirst(env, "SELECT COUNT(*) AS n FROM forum_reactions WHERE post_id = ? AND kind = ?", p.id, kind))?.n || 0);
+  const had = await safeFirst(env, "SELECT 1 AS x FROM orbit_reactions WHERE post_id = ? AND user_id = ? AND kind = ?", p.id, v.id, kind);
+  if (had) await safeRun(env, "DELETE FROM orbit_reactions WHERE post_id = ? AND user_id = ? AND kind = ?", p.id, v.id, kind);
+  else await safeRun(env, "INSERT OR IGNORE INTO orbit_reactions (post_id, user_id, kind, created_at) VALUES (?, ?, ?, ?)", p.id, v.id, kind, now());
+  if (HELPFUL_KINDS.has(kind)) await safeRun(env, "UPDATE orbit_profiles SET helpful = MAX(0, helpful + ?) WHERE user_id = ?", had ? -1 : 1, p.user_id);
+  const n = Number((await safeFirst(env, "SELECT COUNT(*) AS n FROM orbit_reactions WHERE post_id = ? AND kind = ?", p.id, kind))?.n || 0);
   return json({ ok: true, on: !had, count: n });
 }
 
@@ -499,15 +499,15 @@ async function apiBest(request, env, c, url) {
   const { res, v } = await guard(request, env, c, url);
   if (res) return res;
   const b = await readJson(request);
-  const thread = await safeFirst(env, "SELECT * FROM forum_threads WHERE id = ?", Number(b?.threadId));
+  const thread = await safeFirst(env, "SELECT * FROM orbit_threads WHERE id = ?", Number(b?.threadId));
   if (!thread || (!v.team && thread.user_id !== v.id)) return err("forbidden", "Only the person who asked can pick the best answer.", 403);
-  const post = await safeFirst(env, "SELECT * FROM forum_posts WHERE id = ? AND thread_id = ? AND is_op = 0 AND hidden = 0", Number(b?.postId), thread.id);
+  const post = await safeFirst(env, "SELECT * FROM orbit_posts WHERE id = ? AND thread_id = ? AND is_op = 0 AND hidden = 0", Number(b?.postId), thread.id);
   if (!post) return err("not_found", "That reply isn't available.", 404);
-  const prev = thread.best_post_id ? await safeFirst(env, "SELECT user_id FROM forum_posts WHERE id = ?", thread.best_post_id) : null;
+  const prev = thread.best_post_id ? await safeFirst(env, "SELECT user_id FROM orbit_posts WHERE id = ?", thread.best_post_id) : null;
   const unmark = thread.best_post_id === post.id;
-  if (prev) await safeRun(env, "UPDATE forum_profiles SET helpful = MAX(0, helpful - ?) WHERE user_id = ?", BEST_ANSWER_POINTS, prev.user_id);
-  await safeRun(env, "UPDATE forum_threads SET best_post_id = ? WHERE id = ?", unmark ? null : post.id, thread.id);
-  if (!unmark && post.user_id !== thread.user_id) await safeRun(env, "UPDATE forum_profiles SET helpful = helpful + ? WHERE user_id = ?", BEST_ANSWER_POINTS, post.user_id);
+  if (prev) await safeRun(env, "UPDATE orbit_profiles SET helpful = MAX(0, helpful - ?) WHERE user_id = ?", BEST_ANSWER_POINTS, prev.user_id);
+  await safeRun(env, "UPDATE orbit_threads SET best_post_id = ? WHERE id = ?", unmark ? null : post.id, thread.id);
+  if (!unmark && post.user_id !== thread.user_id) await safeRun(env, "UPDATE orbit_profiles SET helpful = helpful + ? WHERE user_id = ?", BEST_ANSWER_POINTS, post.user_id);
   return json({ ok: true, best: unmark ? null : post.id });
 }
 
@@ -515,10 +515,10 @@ async function apiDelete(request, env, c, url) {
   const { res, v } = await guard(request, env, c, url);
   if (res) return res;
   const b = await readJson(request);
-  const post = await safeFirst(env, "SELECT * FROM forum_posts WHERE id = ?", Number(b?.postId));
+  const post = await safeFirst(env, "SELECT * FROM orbit_posts WHERE id = ?", Number(b?.postId));
   if (!post || post.user_id !== v.id) return err("not_found", "That post isn't yours or doesn't exist.", 404);
-  await safeRun(env, "UPDATE forum_posts SET hidden = 2 WHERE id = ?", post.id);
-  if (post.is_op) await safeRun(env, "UPDATE forum_threads SET hidden = 2 WHERE id = ?", post.thread_id);
+  await safeRun(env, "UPDATE orbit_posts SET hidden = 2 WHERE id = ?", post.id);
+  if (post.is_op) await safeRun(env, "UPDATE orbit_threads SET hidden = 2 WHERE id = ?", post.thread_id);
   await reindex(env, post.id);
   return json({ ok: true, url: post.is_op ? "/orbit" : `/orbit/t/${post.thread_id}` });
 }
@@ -553,7 +553,7 @@ async function apiImage(request, env, c, url) {
   const mime = sniff(bytes);
   if (!mime) return err("bad_type", "Use a PNG, JPEG, WebP or GIF image.", 415);
   if (!(await rateLimit(env, `orb:image:${v.id}`, ...RATE.image))) return slow();
-  const ins = await env.DB.prepare("INSERT INTO forum_images (user_id, mime, data, created_at) VALUES (?, ?, ?, ?)").bind(v.id, mime, bytes, now()).run();
+  const ins = await env.DB.prepare("INSERT INTO orbit_images (user_id, mime, data, created_at) VALUES (?, ?, ?, ?)").bind(v.id, mime, bytes, now()).run();
   return json({ ok: true, imageId: Number(ins.meta.last_row_id) });
 }
 
@@ -561,7 +561,7 @@ async function apiImage(request, env, c, url) {
 // members-only space the URL must carry a valid, unexpired signature.
 async function serveImage(env, id, url) {
   const row = await safeFirst(env,
-    `SELECT i.mime, i.data, t.space FROM forum_images i JOIN forum_posts p ON p.image_id = i.id JOIN forum_threads t ON t.id = p.thread_id
+    `SELECT i.mime, i.data, t.space FROM orbit_images i JOIN orbit_posts p ON p.image_id = i.id JOIN orbit_threads t ON t.id = p.thread_id
      WHERE i.id = ? AND p.hidden = 0 AND t.hidden = 0 LIMIT 1`, id);
   if (!row) return new Response("not found", { status: 404 });
   const gated = (SPACE[row.space]?.rank ?? 99) > 0;

@@ -6,7 +6,7 @@
 //    (https://core.telegram.org/bots/telegram-login). The server does the
 //    code exchange, checks the id_token signature against Telegram's JWKS
 //    and the iss/aud/exp/nonce claims, then sets an HttpOnly session cookie.
-//    Only a SHA-256 of that cookie is stored (forum_sessions).
+//    Only a SHA-256 of that cookie is stored (orbit_sessions).
 //
 // Website login needs TG_CLIENT_ID (var) and TG_CLIENT_SECRET (secret) from
 // BotFather > Login Widget, with SITE_URL and SITE_URL/orbit/auth/callback
@@ -153,7 +153,7 @@ export async function loginCallback(request, env, c, url) {
   const user = { id, first_name: claims.given_name || claims.name || "Titan", username: claims.preferred_username || null };
   await ensureUser(env, c, user);
   const session = randomToken(32);
-  await safeRun(env, "INSERT INTO forum_sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)", await sha256Hex(session), id, now(), now() + SESSION_SECS);
+  await safeRun(env, "INSERT INTO orbit_sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)", await sha256Hex(session), id, now(), now() + SESSION_SECS);
   const headers = new Headers({ location: safeNext(st.next), "cache-control": "no-store" });
   headers.append("set-cookie", cookie(SESSION_COOKIE, session, SESSION_SECS));
   headers.append("set-cookie", cookie(STATE_COOKIE, "", 0, "/orbit/auth"));
@@ -162,13 +162,13 @@ export async function loginCallback(request, env, c, url) {
 
 export async function logout(request, env) {
   const s = readCookie(request, SESSION_COOKIE);
-  if (s) await safeRun(env, "DELETE FROM forum_sessions WHERE token_hash = ?", await sha256Hex(s));
+  if (s) await safeRun(env, "DELETE FROM orbit_sessions WHERE token_hash = ?", await sha256Hex(s));
   return new Response(JSON.stringify({ ok: true }), { headers: { "content-type": "application/json", "cache-control": "no-store", "set-cookie": cookie(SESSION_COOKIE, "", 0) } });
 }
 
 // ---- Viewer -------------------------------------------------------------------
 
-// Adds the person to users (shared with the bot) and forum_profiles.
+// Adds the person to users (shared with the bot) and orbit_profiles.
 export async function ensureUser(env, c, u) {
   const name = String(u.first_name || u.username || "Titan").slice(0, 40);
   await safeRun(env,
@@ -179,7 +179,7 @@ export async function ensureUser(env, c, u) {
   // Names that pretend to be staff are shown as "Titan <id>" instead.
   const display = impersonates(name, team) || impersonates(u.username, team) ? `Titan ${String(u.id).slice(-4)}` : name;
   await safeRun(env,
-    `INSERT INTO forum_profiles (user_id, display_name, username, joined_at) VALUES (?, ?, ?, ?)
+    `INSERT INTO orbit_profiles (user_id, display_name, username, joined_at) VALUES (?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET display_name = excluded.display_name, username = excluded.username`,
     u.id, display, impersonates(u.username, team) ? null : (u.username || null), now());
 }
@@ -187,7 +187,7 @@ export async function ensureUser(env, c, u) {
 async function sessionUser(request, env) {
   const s = readCookie(request, SESSION_COOKIE);
   if (!s || s.length > 100) return null;
-  const row = await safeFirst(env, "SELECT user_id FROM forum_sessions WHERE token_hash = ? AND expires_at > ?", await sha256Hex(s), now());
+  const row = await safeFirst(env, "SELECT user_id FROM orbit_sessions WHERE token_hash = ? AND expires_at > ?", await sha256Hex(s), now());
   if (!row) return null;
   const u = await db.first(env, "SELECT * FROM users WHERE id = ?", row.user_id).catch(() => null);
   return u ? { id: u.id, first_name: u.first_name, username: u.username } : null;
@@ -206,8 +206,8 @@ export async function viewer(request, env, c, { initDataParam = "" } = {}) {
   if (!user) { user = await sessionUser(request, env); if (user) via = "web"; }
   if (!user) return null;
   const row = await db.first(env, "SELECT * FROM users WHERE id = ?", user.id).catch(() => null);
-  let profile = await safeFirst(env, "SELECT * FROM forum_profiles WHERE user_id = ?", user.id);
-  if (!profile) { await ensureUser(env, c, user); profile = await safeFirst(env, "SELECT * FROM forum_profiles WHERE user_id = ?", user.id); }
+  let profile = await safeFirst(env, "SELECT * FROM orbit_profiles WHERE user_id = ?", user.id);
+  if (!profile) { await ensureUser(env, c, user); profile = await safeFirst(env, "SELECT * FROM orbit_profiles WHERE user_id = ?", user.id); }
   const tier = activeTier(row);
   const team = await isAdmin(env, c, user.id).catch(() => false);
   return {

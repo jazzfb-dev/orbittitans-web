@@ -39,7 +39,7 @@ function setup() {
   h.post = async (path, asUser, body, extra) => { const r = await h.req("POST", path, asUser, body, extra); return { status: r.status, ...(await r.json()) }; };
   h.page = async (path, asUser) => { const r = await h.req("GET", path, asUser); return { status: r.status, html: await r.text(), headers: r.headers }; };
   // Make a user "old" (past the 24h new-member window).
-  h.age = (u) => h.env.DB.prepare("UPDATE forum_profiles SET joined_at = ? WHERE user_id = ?").bind(nowSecs() - 3 * 86400, u.id).run();
+  h.age = (u) => h.env.DB.prepare("UPDATE orbit_profiles SET joined_at = ? WHERE user_id = ?").bind(nowSecs() - 3 * 86400, u.id).run();
   h.join = async (u) => { await h.post("/api/orbit/react", u, {}); }; // any signed call creates the profile
   return h;
 }
@@ -144,7 +144,7 @@ test("threads, replies, reactions, best answer and helpful score", async () => {
   // Only the asker (or team) marks the best answer: +3 helpful.
   assert.equal((await h.post("/api/orbit/best", NEWBIE, { threadId: t.threadId, postId: r.postId })).status, 403);
   assert.equal((await h.post("/api/orbit/best", OLD, { threadId: t.threadId, postId: r.postId })).best, r.postId);
-  const prof = h.env.DB.prepare("SELECT helpful FROM forum_profiles WHERE user_id = ?").bind(NEWBIE.id).first();
+  const prof = h.env.DB.prepare("SELECT helpful FROM orbit_profiles WHERE user_id = ?").bind(NEWBIE.id).first();
   assert.equal(prof.helpful, 4);
 
   const page = await h.page(`/orbit/t/${t.threadId}`, OLD);
@@ -197,7 +197,7 @@ test("three reports hold a post and send the team Approve/Remove/Mute buttons th
   const h = setup();
   await h.join(OLD); await h.age(OLD);
   const t = await h.post("/api/orbit/thread", OLD, { space: "research", title: "Totally normal thread title", body: "Normal body." });
-  const op = h.env.DB.prepare("SELECT id FROM forum_posts WHERE thread_id = ?").bind(t.threadId).first().id;
+  const op = h.env.DB.prepare("SELECT id FROM orbit_posts WHERE thread_id = ?").bind(t.threadId).first().id;
   for (const u of R.slice(0, 2)) assert.equal((await h.post("/api/orbit/report", u, { postId: op, reason: "Spam" })).held, false);
   assert.equal((await h.post("/api/orbit/report", R[0], { postId: op, reason: "Spam" })).message, "You already reported this post. Thanks.");
   h.reset();

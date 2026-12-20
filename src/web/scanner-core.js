@@ -8,9 +8,9 @@ import { activeTier, TIERS } from "../bot/core.js";
 import { DISCLAIMER, rateLimit, safeFirst, safeRun } from "./layout.js";
 
 export const CHAINS = {
-  ethereum: { id: 1, label: "Ethereum", evm: true, dex: "ethereum" },
-  bnb: { id: 56, label: "BNB Chain", evm: true, dex: "bsc" },
-  base: { id: 8453, label: "Base", evm: true, dex: "base" },
+  ethereum: { id: 1, label: "Ethereum", evm: true, dex: "ethereum", gecko: "eth" },
+  bnb: { id: 56, label: "BNB Chain", evm: true, dex: "bsc", gecko: "bsc" },
+  base: { id: 8453, label: "Base", evm: true, dex: "base", gecko: "base" },
   ton: { id: null, label: "TON", evm: false, dex: null },
 };
 const ALIASES = { eth: "ethereum", ethereum: "ethereum", bsc: "bnb", bnb: "bnb", binance: "bnb", base: "base", ton: "ton" };
@@ -88,8 +88,9 @@ const fmtUsd = (n) => "$" + Math.round(n).toLocaleString("en-US");
 
 async function fetchJson(url) {
   const res = await fetch(url, {
-    headers: { accept: "application/json" },
-    redirect: "error", // upstream must answer from its own host, no bouncing elsewhere
+    // Some public APIs 403 the default Worker fetch; identify ourselves.
+    headers: { accept: "application/json", "user-agent": "OrbitTitansScanner/1.0 (+https://orbittitans-web.jazzfb645.workers.dev/scanner)" },
+    redirect: "follow", // hosts are constants; only the validated address varies
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`upstream ${res.status}`);
@@ -127,6 +128,41 @@ async function fetchDexPair(chain, address) {
       (a) => typeof a === "string" && a.toLowerCase() === address));
   mine.sort((a, b) => (num(b.liquidity?.usd) || 0) - (num(a.liquidity?.usd) || 0));
   return { pair: mine[0] || null };
+}
+
+// Fallbacks: GoPlus/DexScreener sometimes refuse Worker egress. honeypot.is
+// (simulation) and GeckoTerminal (pools) are free, keyless second sources.
+async function fetchHoneypotIs(chain, address) {
+  const data = await fetchJson(
+    `https://api.honeypot.is/v2/IsHoneypot?address=${encodeURIComponent(address)}&chainID=${CHAINS[chain].id}`);
+  if (!data || typeof data !== "object" || !data.token) return null;
+  const sim = data.simulationResult || {};
+  // Taxes here are plain percents; buildChecks pct() tolerates >1 as percent
+  // and <=1 as fraction, so convert small percents to fractions first.
+  const tax = (v) => (typeof v === "number" && Number.isFinite(v) ? (v > 1 ? v : v / 100) : null);
+  return {
+    token_name: data.token.name, token_symbol: data.token.symbol,
+    holder_count: data.token.totalHolders,
+    is_honeypot: data.honeypotResult?.isHoneypot === true ? "1" : data.simulationSuccess ? "0" : null,
+    buy_tax: tax(sim.buyTax), sell_tax: tax(sim.sellTax),
+    is_open_source: data.contractCode?.openSource === true ? "1" : data.contractCode?.openSource === false ? "0" : null,
+    is_proxy: data.contractCode?.isProxy === true ? "1" : data.contractCode?.isProxy === false ? "0" : null,
+  };
+}
+
+async function fetchGeckoPair(chain, address) {
+  const data = await fetchJson(
+    `https://api.geckoterminal.com/api/v2/networks/${CHAINS[chain].gecko}/tokens/${encodeURIComponent(address)}/pools?page=1`);
+  const pools = Array.isArray(data?.data) ? data.data : [];
+  const best = pools.map((p) => p?.attributes).filter(Boolean)
+    .sort((a, b) => (num(b.reserve_in_usd) || 0) - (num(a.reserve_in_usd) || 0))[0];
+  if (!best) return { pair: null };
+  const created = Date.parse(best.pool_created_at || "");
+  return { pair: {
+    liquidity: { usd: num(best.reserve_in_usd) },
+    pairCreatedAt: Number.isFinite(created) ? created : null,
+    baseToken: null, quoteToken: null,
+  } };
 }
 
 /* ---------- normalisation to checks ---------- */
@@ -324,15 +360,25 @@ export async function runScan(env, { chain, address, userId = null, ip = null } 
       ? fetchDexPair(key, addr).then((d) => ({ d }), (err) => ({ err }))
       : Promise.resolve({ d: null }),
   ]);
-  if (goplus.err && dex.err)
-    throw new ScanError("upstream", 502, "The data sources did not answer. Try again in a minute.");
-  const g = goplus.g || null;
-  const pair = dex.d?.pair || null;
+  let g = goplus.g || null;
+  let dexResult = dex.err ? null : dex.d;
   const sources = [];
-  if (!goplus.err) sources.push("GoPlus");
-  if (CHAINS[key].evm && !dex.err) sources.push("DexScreener");
+  if (g) sources.push("GoPlus");
+  if (CHAINS[key].evm && dexResult?.pair) sources.push("DexScreener");
+  // Second sources when the primaries refuse or know nothing (EVM only).
+  if (CHAINS[key].evm && !g) {
+    const hp = await fetchHoneypotIs(key, addr).catch(() => null);
+    if (hp) { g = hp; sources.push("Honeypot.is"); }
+  }
+  if (CHAINS[key].evm && !dexResult?.pair) {
+    const gt = await fetchGeckoPair(key, addr).catch(() => null);
+    if (gt?.pair) { dexResult = gt; sources.push("GeckoTerminal"); }
+  }
+  if (!g && !dexResult?.pair && goplus.err && dex.err)
+    throw new ScanError("upstream", 502, "The data sources did not answer. Try again in a minute.");
+  const pair = dexResult?.pair || null;
 
-  const checks = buildChecks(key, g, dex.err ? null : dex.d);
+  const checks = buildChecks(key, g, dexResult);
   const level = overallLevel(checks);
   const dexToken = pair && [pair.baseToken, pair.quoteToken]
     .find((t) => typeof t?.address === "string" && t.address.toLowerCase() === addr);
