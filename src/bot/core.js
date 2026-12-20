@@ -1,10 +1,12 @@
 // Shared helpers: config, Telegram API calls, D1 access, formatting.
 
+// Keep in sync with the memberships section of public/index.html.
 export const TIERS = {
-  scout: { name: "Scout", stars: 250, blurb: "For curious newcomers building a solid base.", perks: ["Private members group", "Weekly market briefing", "Academy: Foundations track", "Community AMAs"] },
-  pro: { name: "Pro", stars: 750, blurb: "For active participants who want the full research desk.", perks: ["Everything in Scout", "Full Titan Research archive", "All Academy tracks", "Web3 Toolkit and alerts", "Monthly live strategy session"] },
-  council: { name: "Council", stars: 2500, blurb: "For builders, funds and operators. Seats are capped.", perks: ["Everything in Pro", "Private Council chat", "Quarterly founder roundtables", "Priority research requests", "Early access to partner deals"] },
+  scout: { name: "Scout", stars: 250, rank: 1, blurb: "For curious newcomers building a solid base.", perks: ["Private members group", "Weekly market briefing", "Academy Foundations lessons", "Community AMAs"] },
+  pro: { name: "Pro", stars: 750, rank: 2, blurb: "For active participants who want the full research desk.", perks: ["Everything in Scout", "Research desk notes for members", "Every Academy lesson", "Monthly live strategy session", "Early access to the Web3 Toolkit when it launches"] },
+  council: { name: "Council", stars: 2500, rank: 3, blurb: "For builders, funds and operators.", perks: ["Everything in Pro", "Private Council chat", "Quarterly founder roundtables", "Priority research requests", "Early access to partner deals"] },
 };
+export const GRACE = 86400; // a day after the paid period ends before access is removed
 export const SUB_PERIOD = 2592000; // 30 days, the only period Telegram allows for Stars subscriptions
 
 export function config(env) {
@@ -112,3 +114,8 @@ export async function paidChats(env, c) {
     council: c.councilChat || (await db.get(env, "council_chat")) || "",
   };
 }
+
+// The member's tier if their paid period (plus grace) has not ended, else null.
+export const accessUntil = (row) => Number(row?.sub_until || 0) + Number(row?.bonus_days || 0) * 86400;
+export const activeTier = (row) => (row?.tier && TIERS[row.tier] && accessUntil(row) + GRACE > now() ? row.tier : null);
+export const REFERRAL_BONUS_DAYS = 7;

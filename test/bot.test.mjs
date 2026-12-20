@@ -11,7 +11,7 @@ import { config } from "../src/bot/core.js";
 // Minimal D1 shim over node:sqlite.
 function d1() {
   const sql = new DatabaseSync(":memory:");
-  sql.exec(readFileSync(new URL("../migrations/0001_bot.sql", import.meta.url), "utf8"));
+  for (const f of ["0001_bot.sql", "0002_bonus_days.sql"]) sql.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), "utf8"));
   return {
     prepare(q) {
       let args = [];
@@ -99,8 +99,9 @@ test("pre-checkout only accepts matching tier and amount", async () => {
   assert.equal(a[1].body.ok, false);
 });
 
-test("payment activates membership, issues one-time link, credits inviter, is idempotent", async () => {
+test("payment activates membership, issues a join-request link, rewards the inviter, is idempotent", async () => {
   env.MEMBERS_CHAT_ID = "-100123";
+  await hook(dm(user(42), "/start"));
   await hook(dm(user(7), `/start ref_${(42).toString(36)}`));
   const pay = { message: { message_id: 9, from: user(7), chat: { id: 7, type: "private" }, successful_payment: {
     currency: "XTR", total_amount: 750, invoice_payload: "sub:pro:7", telegram_payment_charge_id: "ch1",
@@ -108,10 +109,11 @@ test("payment activates membership, issues one-time link, credits inviter, is id
   await hook(pay);
   await hook(pay); // Telegram retry
   assert.equal(find("createChatInviteLink").length, 1);
-  assert.equal(find("createChatInviteLink")[0].body.member_limit, 1);
+  assert.equal(find("createChatInviteLink")[0].body.creates_join_request, true);
   const u = env.DB.prepare("SELECT tier, sub_until FROM users WHERE id = 7").first();
   assert.deepEqual({ ...u }, { tier: "pro", sub_until: 1900000000 });
   assert.ok(find("sendMessage").some((c) => c.body.chat_id === 42 && /joined <b>Pro/.test(c.body.text)));
+  assert.equal(env.DB.prepare("SELECT bonus_days FROM users WHERE id = 42").first().bonus_days, 7);
 });
 
 test("admin text becomes a draft; queue then cron publishes it with share buttons", async () => {
@@ -289,4 +291,75 @@ test("/setmembers links a private group, then payments invite there and /refund 
   assert.equal(find("refundStarPayment")[0].body.telegram_payment_charge_id, "ch9");
   assert.equal(find("banChatMember")[0].body.chat_id, "-1009");
   assert.equal(env.DB.prepare("SELECT tier FROM users WHERE id = 7").first().tier, null);
+});
+
+const pay = (uid, tier, amount, charge, extra = {}) => ({ message: { message_id: 9, from: user(uid), chat: { id: uid, type: "private" }, successful_payment: {
+  currency: "XTR", total_amount: amount, invoice_payload: `sub:${tier}:${uid}`, telegram_payment_charge_id: charge,
+  subscription_expiration_date: Math.floor(Date.now() / 1000) + 2592000, is_recurring: true, is_first_recurring: true, ...extra } } });
+
+test("join requests: members approved, strangers declined and pointed to memberships", async () => {
+  env.MEMBERS_CHAT_ID = "-100123";
+  await hook(pay(7, "scout", 250, "a1"));
+  calls = [];
+  await hook({ chat_join_request: { chat: { id: -100123 }, from: user(7), user_chat_id: 7, date: 1 } });
+  await hook({ chat_join_request: { chat: { id: -100123 }, from: user(8), user_chat_id: 8, date: 1 } });
+  assert.equal(find("approveChatJoinRequest")[0].body.user_id, 7);
+  assert.equal(find("declineChatJoinRequest")[0].body.user_id, 8);
+  // Someone added by hand without a membership is removed.
+  calls = [];
+  await hook({ message: { message_id: 20, from: user(3), chat: { id: -100123, type: "supergroup" }, new_chat_members: [user(8), user(7)] } });
+  assert.deepEqual(find("banChatMember").map((c) => c.body.user_id), [8]);
+});
+
+test("upgrading cancels the lower subscription; buying a lower tier is blocked", async () => {
+  await hook(pay(7, "pro", 750, "p1"));
+  calls = [];
+  await hook(pay(7, "council", 2500, "c1"));
+  assert.equal(find("editUserStarSubscription")[0].body.telegram_payment_charge_id, "p1");
+  assert.equal(env.DB.prepare("SELECT tier FROM users WHERE id = 7").first().tier, "council");
+  // A late Pro renewal never downgrades.
+  await hook(pay(7, "pro", 750, "p2", { is_first_recurring: false }));
+  assert.equal(env.DB.prepare("SELECT tier FROM users WHERE id = 7").first().tier, "council");
+  calls = [];
+  await hook(dm(user(7), "/start tier_pro"));
+  assert.equal(find("createInvoiceLink").length, 0);
+  assert.match(find("sendPhoto")[0].body.caption, /already a <b>Council<\/b>/);
+});
+
+test("payment failures return 500 so Telegram retries, and nothing is half-recorded", async () => {
+  const good = env.DB;
+  env.DB = { prepare: (q) => (/UPDATE users SET tier/.test(q) ? { bind: () => ({ run: () => { throw new Error("D1 down"); } }) } : good.prepare(q)) };
+  const req = () => new Request("https://x.dev/api/telegram", { method: "POST", headers: { "x-telegram-bot-api-secret-token": SECRET }, body: JSON.stringify(pay(7, "scout", 250, "z1")) });
+  const res = await worker.fetch(req(), env, ctx);
+  assert.equal(res.status, 500);
+  assert.equal(good.prepare("SELECT COUNT(*) AS n FROM payments").first().n, 0);
+  env.DB = good;
+  assert.equal((await worker.fetch(req(), env, ctx)).status, 200);
+  assert.equal(good.prepare("SELECT tier FROM users WHERE id = 7").first().tier, "scout");
+});
+
+test("/paysupport and /terms answer, as Telegram's Stars rules require", async () => {
+  await hook(dm(user(5), "/paysupport"));
+  await hook(dm(user(5), "/terms"));
+  const [a, b] = find("sendMessage");
+  assert.match(a.body.text, /Payment support/);
+  assert.match(b.reply_markup?.inline_keyboard?.[0]?.[0]?.url || b.body.reply_markup.inline_keyboard[0][0].url, /terms\.html$/);
+  calls = [];
+  await hook(dm(user(5), "/paysupport I paid twice"));
+  assert.ok(find("sendMessage").some((c) => c.body.chat_id === 1 && /\[Payment\] I paid twice/.test(c.body.text)));
+});
+
+test("expiry keeps members queued when removal fails, and bonus days extend access", async () => {
+  env.MEMBERS_CHAT_ID = "-100123";
+  env.DB.prepare("INSERT INTO users (id, first_name, tier, sub_until, bonus_days, created_at) VALUES (8, 'Ed', 'scout', ?, 0, 1)").bind(Math.floor(Date.now() / 1000) - 3 * 86400).run();
+  env.DB.prepare("INSERT INTO users (id, first_name, tier, sub_until, bonus_days, created_at) VALUES (9, 'Fi', 'scout', ?, 7, 1)").bind(Math.floor(Date.now() / 1000) - 3 * 86400).run();
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u, init) => (String(u).endsWith("/banChatMember") ? new Response(JSON.stringify({ ok: false, description: "not enough rights" })) : realFetch(u, init));
+  await runHours(Date.UTC(2026, 11, 22, 13), 1);
+  globalThis.fetch = realFetch;
+  assert.equal(env.DB.prepare("SELECT tier FROM users WHERE id = 8").first().tier, "scout"); // retried next run
+  assert.equal(env.DB.prepare("SELECT tier FROM users WHERE id = 9").first().tier, "scout"); // bonus days still running
+  calls = []; waits = [];
+  await runHours(Date.UTC(2026, 11, 23, 13), 1);
+  assert.equal(env.DB.prepare("SELECT tier FROM users WHERE id = 8").first().tier, null);
 });

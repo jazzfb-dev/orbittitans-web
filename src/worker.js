@@ -32,8 +32,19 @@ export default {
         return new Response("forbidden", { status: 403 });
       }
       const update = await request.json().catch(() => null);
-      // Answer Telegram at once and keep working in the background.
-      if (update) ctx.waitUntil(handleUpdate(update, env, config(env)).catch((err) => console.error("update failed", err)));
+      if (!update) return new Response("ok");
+      // Payments are handled before answering, so a failure returns 500 and Telegram retries.
+      if (update.message?.successful_payment) {
+        try {
+          await handleUpdate(update, env, config(env));
+        } catch (err) {
+          console.error("payment update failed", err);
+          return new Response("retry", { status: 500 });
+        }
+        return new Response("ok");
+      }
+      // Everything else: answer Telegram at once and keep working in the background.
+      ctx.waitUntil(handleUpdate(update, env, config(env)).catch((err) => console.error("update failed", err)));
       return new Response("ok");
     }
 

@@ -50,9 +50,9 @@ Every channel post carries **↗ Share** (links to the post itself), **💬 Disc
 
 - `/start` card with Memberships, Free channel, The Vault, Invite friends, Help. Everything edits in place, no chat clutter.
 - Memberships: Scout ★250, Pro ★750, Council ★2,500 as 30-day **Telegram Stars subscriptions** (`createInvoiceLink` with `subscription_period`). The site's `tier_*` buttons open the right tier directly.
-- After payment: a welcome, one-time invite links (24 h, single use) to the private chats, a thank-you to the inviter and a ping to admins. Renewals are recorded silently; lapsed members are removed a day after expiry with a kind note and a renew button.
-- Referrals: `/invite` gives a personal link (`?start=ref_<code>`), a share button and live counts. The site's `?ref=CODE` already passes through.
-- `/subscription`, `/support <message>` (forwarded to admins, who answer with `/reply <id> <text>`), `/rules`, `/help`.
+- After payment: a welcome, personal **join-request** links to the private chats (the bot approves only active members, so a forwarded link is useless), a thank-you to the inviter and a ping to admins. `/subscription` gives a fresh link any time. Anyone added to a paid chat without a membership is removed. Upgrading cancels the lower subscription automatically; buying a lower tier than your current one is blocked. Renewals are recorded silently; lapsed members are removed a day after expiry with a kind note and a renew button.
+- Referrals: `/invite` gives a personal link (`?start=ref_<code>`), a share button and live counts. Each friend's first membership payment gives the inviter **+7 days** of access (stacking, kept until they join if they are not a member yet). The site's `?ref=CODE` already passes through.
+- `/paysupport` and `/terms` (required by Telegram for Stars payments), `/subscription`, `/support <message>` (forwarded to admins, who answer with `/reply <id> <text>`), `/rules`, `/help`.
 
 **Admin tools** (shown only in admins' own chat with the bot): `/schedule`, `/preview [kind]`, `/postnow`, `/stats`, `/reply`, `/refund`, `/launch`, and `/setmembers` / `/setcouncil` inside a private group.
 
@@ -75,6 +75,8 @@ The D1 database `orbittitans-bot` already exists with its tables, and `wrangler.
 10. **Test a purchase.** Buy Scout yourself from the bot, check you get the invite, then send `/refund <your id>` to get the Stars back and cancel.
 
 9. **Launch the chats.** Send `/launch` to the bot. It sets the channel and Vault descriptions, then posts and pins a welcome message in each with buttons. The bot needs **Change info** and **Pin messages** in both chats. `/launch again` repeats it.
+
+11. **After updating:** open the setup link once more so Telegram sends join requests to the bot and the new commands appear.
 
 Check it: `/api/health` shows `"bot": true, "webhook_secret": true, "db": true`. Send `/preview` to the bot to see tomorrow's post.
 
