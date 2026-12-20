@@ -311,3 +311,28 @@ test("/scan command: usage, auto-detect, flags reply, rate limit", async () => {
   await scanCommand(h.env, C, m(11), ADDR4); // 4th distinct scan today
   assert.match(h.last("sendMessage").text, /Free limit reached/);
 });
+
+test("fallback sources answer when GoPlus/DexScreener refuse", async () => {
+  const h = harness();
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes("honeypot.is")) return Response.json({
+      token: { name: "Fallback", symbol: "FB", totalHolders: 1234 },
+      simulationSuccess: true, honeypotResult: { isHoneypot: false },
+      simulationResult: { buyTax: 0, sellTax: 25 },
+      contractCode: { openSource: true, isProxy: false },
+    });
+    if (u.includes("geckoterminal")) return Response.json({ data: [{ attributes: {
+      reserve_in_usd: "120000", pool_created_at: new Date(Date.now() - 90 * 86400000).toISOString(),
+    } }] });
+    return new Response("blocked", { status: 403 });
+  };
+  try {
+    const r = await runScan(h.env, { chain: "ethereum", address: ADDR2, ip: "9.9.9.9" });
+    assert.equal(r.token.symbol, "FB");
+    assert.ok(r.sources.includes("Honeypot.is") && r.sources.includes("GeckoTerminal"));
+    assert.equal(r.checks.find((c) => c.id === "sell_tax").status, "fail"); // 25% tax
+    assert.equal(r.checks.find((c) => c.id === "liquidity").status, "pass");
+  } finally { globalThis.fetch = realFetch; }
+});
