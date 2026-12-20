@@ -145,7 +145,9 @@ async function createEvent(ctx, chatId, arg) {
   if (!ev) return say(ctx, chatId, "Could not save the event. Is the database connected?");
 
   const chats = await paidChats(env, c);
-  const target = ev.kind === "roundtable" && chats.council ? chats.council : chats.members;
+  // A roundtable is Council-only: without a linked Council chat it is
+  // announced by DM only, never in the all-tiers members group.
+  const target = ev.kind === "roundtable" ? chats.council : chats.members;
   let posted = false;
   if (target) {
     posted = !!(await api(env, "sendPhoto", {
@@ -159,7 +161,7 @@ async function createEvent(ctx, chatId, arg) {
     text: inviteText(ev), parse_mode: "HTML", link_preview_options: { is_disabled: true },
     reply_markup: kb([cb("✅ I'll be there", `ev:r:${ev.id}`), cb("❓ Ask a question", `ev:q:${ev.id}`)], [cb("🏛 Hub", "hub")]),
   });
-  const where = !target ? "not posted (link a members group with /setmembers)" : posted ? (target === chats.council && ev.kind === "roundtable" ? "posted in the Council chat" : "posted in the members group") : "could not post (is the bot an admin there?)";
+  const where = !target ? (ev.kind === "roundtable" ? "not posted (no Council chat linked yet, use /setcouncil in that group; Council members still got a DM)" : "not posted (link a members group with /setmembers)") : posted ? (target === chats.council && ev.kind === "roundtable" ? "posted in the Council chat" : "posted in the members group") : "could not post (is the bot an admin there?)";
   return say(ctx, chatId, [
     `✅ <b>Event #${ev.id} created</b>`, "",
     `${label(ev)}: <b>${esc(ev.title)}</b>`,
@@ -285,23 +287,26 @@ async function remind(env, c, ev, column, text, markup) {
   return broadcast(env, ids, { text, parse_mode: "HTML", reply_markup: markup, link_preview_options: { is_disabled: true } });
 }
 
-// Rules (the cron runs at :00): "tomorrow" fires when the start is more than 23h and at most 24h away;
-// "starting soon" fires when it is more than 0 and at most 60 minutes away. So a 19:00 event is
-// reminded at 18:00, and a 19:30 event at 19:00.
+// Rules (the cron runs at :00): "tomorrow" fires in the day before the start
+// and "starting soon" in the last hour, so a 19:00 event is reminded at
+// 18:00 and a 19:30 event at 19:00. The windows are deliberately wider than
+// one hour on the late side (the claim flags in remind() stop doubles), so
+// a single missed hourly run delays a reminder instead of losing it.
 async function hourly(env, c, date) {
   const at = Math.floor(date.getTime() / 1000);
   const out = { day: 0, soon: 0 };
-  const day = await db.all(env, "SELECT * FROM events WHERE status = 'scheduled' AND remind_24_sent = 0 AND starts_at > ? AND starts_at <= ?", at + 23 * 3600, at + 24 * 3600);
+  const day = await db.all(env, "SELECT * FROM events WHERE status = 'scheduled' AND remind_24_sent = 0 AND starts_at > ? AND starts_at <= ?", at + 2 * 3600, at + 24 * 3600);
   for (const ev of day) {
     out.day += await remind(env, c, ev, "remind_24_sent",
       `◆ <b>TOMORROW</b>\n\n${label(ev)}: <b>${esc(ev.title)}</b>\n🗓 ${ukWhen(ev.starts_at)}\n\nYou are on the list. Got a question? Send <code>/ask ${ev.id} your question</code>.`,
       kb([cb("Details", `ev:e:${ev.id}`)]));
   }
-  const soon = await db.all(env, "SELECT * FROM events WHERE status = 'scheduled' AND remind_start_sent = 0 AND starts_at > ? AND starts_at <= ?", at, at + 3600);
+  const soon = await db.all(env, "SELECT * FROM events WHERE status = 'scheduled' AND remind_start_sent = 0 AND starts_at > ? AND starts_at <= ?", at - LIVE_FOR, at + 3600);
   for (const ev of soon) {
-    const mins = Math.max(1, Math.round((ev.starts_at - at) / 60));
+    const mins = Math.round((ev.starts_at - at) / 60);
+    const when = mins > 0 ? `starts at ${ukClock(ev.starts_at)} UK, in about ${Math.max(1, mins)} minutes` : `started at ${ukClock(ev.starts_at)} UK and is live now`;
     out.soon += await remind(env, c, ev, "remind_start_sent",
-      `◆ <b>STARTING SOON</b>\n\n${label(ev)}: <b>${esc(ev.title)}</b> starts at ${ukClock(ev.starts_at)} UK, in about ${mins} minutes.${ev.link ? "\n\nTap below to join." : "\n\nWe will share how to join in the members group."}`,
+      `◆ <b>STARTING SOON</b>\n\n${label(ev)}: <b>${esc(ev.title)}</b> ${when}.${ev.link ? "\n\nTap below to join." : "\n\nWe will share how to join in the members group."}`,
       kb(ev.link ? [url("▶ Join", ev.link)] : [], [cb("Details", `ev:e:${ev.id}`)]));
   }
   return out;

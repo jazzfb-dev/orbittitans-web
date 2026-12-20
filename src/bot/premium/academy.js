@@ -2,7 +2,7 @@
 // Callback data: ac:home | ac:t:<track> | ac:l:<lesson> | ac:a:<lesson>:<option>
 import { answer, api, cb, db, edit, esc, has, kb, need, now, say, url } from "./kit.js";
 
-const SHARE = "https://t.me/share/url?url=https://t.me/ObritTitansBot&text=";
+// Share link is built from the configured bot username (ctx.c.bot), never hardcoded.
 const NFA = "<i>Education only. Not financial advice.</i>";
 
 // Lesson bodies are trusted, hand-written Telegram HTML (no raw & or <).
@@ -314,12 +314,12 @@ function homeView(ctx, done) {
   return { text, markup: kb(...rows, [cb("🏛 Hub", "hub")]) };
 }
 
-function trackView(track, done) {
+function trackView(track, done, bot) {
   const n = countDone(track, done);
   const list = track.lessons.map((l, i) => `${done.has(l.id) ? "✓" : "○"} ${i + 1}. ${esc(l.title)}`).join("\n");
   const text = `◆ <b>${track.name.toUpperCase()}</b>\n\n${list}\n\n${n === track.lessons.length ? "Track complete. Revisit any lesson as a refresher." : `${n}/${track.lessons.length} done.`}`;
   const rows = track.lessons.map((l, i) => [cb(`${done.has(l.id) ? "✓ " : ""}${i + 1}. ${l.title}`, `ac:l:${l.id}`)]);
-  if (n === track.lessons.length) rows.push([url("📣 Share", shareLink(track))]);
+  if (n === track.lessons.length) rows.push([url("📣 Share", shareLink(track, bot))]);
   return { text, markup: kb(...rows, [cb("‹ Back", "ac:home"), cb("🏛 Hub", "hub")]) };
 }
 
@@ -331,7 +331,7 @@ function lessonView({ track, lesson, index }, done) {
   return { text, markup: kb(answers, [cb("‹ Back", `ac:t:${track.key}`), cb("🏛 Hub", "hub")]) };
 }
 
-const shareLink = (track) => SHARE + encodeURIComponent(`I just completed the ${track.name} track at Titan Academy with OrbitTitans 🎓`);
+const shareLink = (track, bot) => `https://t.me/share/url?url=https://t.me/${bot}&text=${encodeURIComponent(`I just completed the ${track.name} track at Titan Academy with OrbitTitans 🎓`)}`;
 
 // Re-checks tier for the track; sends the upsell and returns false when locked.
 async function allowed(ctx, q, track) {
@@ -352,7 +352,7 @@ async function onCallback(ctx, q, parts) {
     const track = trackOf(id);
     if (!track) return answer(ctx, q, { text: "That track is not available." });
     if (!(await allowed(ctx, q, track))) return answer(ctx, q);
-    return show(trackView(track, await doneSet(ctx)));
+    return show(trackView(track, await doneSet(ctx), ctx.c.bot));
   }
   const found = lessonOf(id);
   if (!found) return answer(ctx, q, { text: "That lesson is not available." });
@@ -379,7 +379,7 @@ async function onCallback(ctx, q, parts) {
       const nextTrack = TRACKS.find((t) => countDone(t, done) < t.lessons.length);
       return render(ctx, q,
         `${head}✅ ${esc(lesson.why)}\n\n🎓 <b>${track.name} complete!</b>\n\nAll ${track.lessons.length} lessons passed. That is real progress, Titan. Share the win or keep the momentum going.`,
-        kb([url("📣 Share", shareLink(track))], nextTrack ? [cb(`${nextTrack.icon} Next: ${nextTrack.name}`, `ac:t:${nextTrack.key}`)] : [], [cb("‹ Academy", "ac:home"), cb("🏛 Hub", "hub")]));
+        kb([url("📣 Share", shareLink(track, ctx.c.bot))], nextTrack ? [cb(`${nextTrack.icon} Next: ${nextTrack.name}`, `ac:t:${nextTrack.key}`)] : [], [cb("‹ Academy", "ac:home"), cb("🏛 Hub", "hub")]));
     }
     const next = track.lessons[index + 1];
     return render(ctx, q, `${head}✅ <b>Correct!</b>\n\n${esc(lesson.why)}`,

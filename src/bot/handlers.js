@@ -5,6 +5,8 @@ import { channelPostFor, publishDraftNow, runChannel, sendPost } from "./schedul
 import { setAdminCommands } from "./setup.js";
 import { launch } from "./launch.js";
 import { premiumCallback, premiumCommand } from "./premium/index.js";
+import { scanCommand } from "./scan.js";
+import { suggestCommand } from "./suggest.js";
 
 const ARTS = ["announce", "monday", "research", "academy", "safety", "live", "invite", "members"];
 const RULES_SHORT = "Vault rules: 1) Be kind. 2) No spam, shilling or paid promos. 3) No DMs selling anything. 4) Admins never DM first. 5) Education only, not financial advice.";
@@ -175,6 +177,8 @@ async function onPrivate(m, env, c) {
     if (p === "support") return api(env, "sendMessage", { chat_id: m.chat.id, text: "Write /support followed by your question, and the team will reply right here. 💬" });
     return sendMenu(env, c, m.chat.id, { caption: startCaption(u), reply_markup: startKeyboard(c) });
   }
+  if (command === "/scan") return scanCommand(env, c, m, arg);
+  if (command === "/suggest") return suggestCommand(env, c, m, arg);
   if (command === "/invite") return sendMenu(env, c, m.chat.id, await inviteView(env, c, u), "invite");
   if (command === "/help") return sendMenu(env, c, m.chat.id, helpView(c, admin), "start");
   if (command === "/rules") return api(env, "sendMessage", { chat_id: m.chat.id, text: RULES, parse_mode: "HTML" });

@@ -24,7 +24,7 @@ export const NAV = [
   ["/member", "Member"],
 ];
 
-export function page({ title, desc, path, body, script = "", ogType = "website" }) {
+export function page({ title, desc, path, body, script = "", ogType = "website", frameAncestors = "'none'" }) {
   const url = SITE + path;
   const nav = NAV.map(([href, label]) =>
     `<a href="${href}"${path === href || path.startsWith(href + "/") ? ' aria-current="page"' : ""}>${label}</a>`).join("");
@@ -78,7 +78,12 @@ ${body}
     <p class="muted">Admins never DM first. If someone offers help in DMs, it is a scam.</p>
   </footer>
 </body>
-</html>`, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" } });
+</html>`, { headers: {
+    "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300",
+    "strict-transport-security": "max-age=31536000; includeSubDomains",
+    "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin",
+    "content-security-policy": `default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; script-src 'self' https://telegram.org; connect-src 'self'; frame-ancestors ${frameAncestors}; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests`,
+  } });
 }
 
 export const json = (data, status = 200) =>

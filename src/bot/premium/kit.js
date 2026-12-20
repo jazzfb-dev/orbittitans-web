@@ -61,9 +61,10 @@ export async function membersAtLeast(env, tier) {
 // Telegram allows about 30 messages a second; keep broadcasts well under that.
 export async function broadcast(env, ids, payload) {
   let sent = 0;
-  for (const id of ids) {
-    if (await api(env, "sendMessage", { ...payload, chat_id: id })) sent++;
-    await new Promise((r) => setTimeout(r, 40));
+  const unique = [...new Set(ids)];
+  for (let i = 0; i < unique.length; i++) {
+    if (await api(env, "sendMessage", { ...payload, chat_id: unique[i] })) sent++;
+    if (i < unique.length - 1) await new Promise((r) => setTimeout(r, 40));
   }
   return sent;
 }

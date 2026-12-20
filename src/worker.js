@@ -10,6 +10,9 @@ import { handleUpdate } from "./bot/handlers.js";
 import { runHour } from "./bot/scheduler.js";
 import { setup } from "./bot/setup.js";
 import { handle as learnHandle } from "./web/learn.js";
+import { handle as safetyHandle } from "./web/safety.js";
+import { handle as watchHandle } from "./web/watch.js";
+import { handle as membersHandle } from "./web/members.js";
 
 function safeEqual(a, b) {
   const x = new TextEncoder().encode(String(a || ""));
@@ -58,7 +61,7 @@ export default {
 
     // Website utilities (academy, scanner, watch, members...). Each module
     // returns null for paths it does not own.
-    for (const handle of [learnHandle]) {
+    for (const handle of [safetyHandle, learnHandle, watchHandle, membersHandle]) {
       const res = await handle(request, env, config(env), url);
       if (res) return res;
     }
