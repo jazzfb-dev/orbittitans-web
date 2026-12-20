@@ -2,6 +2,7 @@
 import { adminIds, api, db, esc, GRACE, kb, now, t, url, TIERS } from "./core.js";
 import { removeFromPaidChats } from "./handlers.js";
 import { premiumHourly } from "./premium/index.js";
+import { recheckDue } from "../web/watch.js";
 import { buildIntro, buildPost, buildQuiz, buildRecap, buildSpark, buildVault, GROUP_SLOTS, londonTime, slotAt, SLOTS } from "./content.js";
 
 const CAPTION_MAX = 1024;
@@ -162,7 +163,9 @@ export async function runQuiz(env, c, d = new Date()) {
 export async function runHour(env, c, d = new Date()) {
   const { slot } = slotAt(d);
   const [core, premium] = await Promise.all([runCoreHour(env, c, d, slot), premiumHourly(env, c, d, slot)]);
-  return { ...core, premium };
+  const lt = londonTime(d);
+  const watch = lt.dow === 1 && lt.hour === 10 ? await recheckDue(env, c).catch(() => null) : null;
+  return { ...core, premium, ...(watch ? { watch } : {}) };
 }
 
 async function runCoreHour(env, c, d, slot) {

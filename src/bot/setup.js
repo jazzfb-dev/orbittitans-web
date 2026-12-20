@@ -12,6 +12,8 @@ const PRIVATE_COMMANDS = [
   { command: "prices", description: "Watchlist prices (Pro)" },
   { command: "alerts", description: "Your price alerts (Pro)" },
   { command: "request", description: "Priority research request (Council)" },
+  { command: "scan", description: "Token red-flag scan (NFA)" },
+  { command: "suggest", description: "Suggest a project for Project Watch" },
   { command: "invite", description: "Your personal invite link" },
   { command: "subscription", description: "Your membership" },
   { command: "support", description: "Talk to the team" },
@@ -71,7 +73,7 @@ export async function setup(env, c, origin) {
     short_description: "Web3 research, academy and community. Free channel, Vault group and Stars memberships.",
   });
   // Shown as the bot's menu button and suggested admin rights when it is added to chats.
-  results.menuButton = await api(env, "setChatMenuButton", { menu_button: { type: "commands" } });
+  results.menuButton = await api(env, "setChatMenuButton", { menu_button: { type: "web_app", text: "♛ Member", web_app: { url: `${origin}/member` } } });
   results.groupRights = await api(env, "setMyDefaultAdministratorRights", {
     rights: { is_anonymous: false, can_manage_chat: true, can_delete_messages: true, can_manage_video_chats: false, can_restrict_members: true, can_promote_members: false, can_change_info: true, can_invite_users: true, can_pin_messages: true, can_post_stories: false, can_edit_stories: false, can_delete_stories: false },
   });

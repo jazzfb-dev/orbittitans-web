@@ -21,7 +21,12 @@ const unknownText = (sym) =>
   `I don't know <b>${esc(sym.toUpperCase())}</b> yet. Try one of: ${Object.keys(COINS).slice(0, 8).map((s) => s.toUpperCase()).join(", ")} and more.`;
 
 // Fetches USD prices for ticker symbols. Returns { btc: { usd, change } } or null when CoinGecko fails.
-export async function fetchPrices(symbols) {
+export async function fetchPrices(symbols, env = null) {
+  const cacheKey = `prices:${[...new Set(symbols)].sort().join(",")}`;
+  if (env?.DB) {
+    const hit = await db.get(env, cacheKey).catch(() => null);
+    if (hit) { try { const { at, out } = JSON.parse(hit); if (Date.now() - at < 60000) return out; } catch {} }
+  }
   const ids = [...new Set(symbols.map((s) => COINS[s]).filter(Boolean))];
   if (!ids.length) return {};
   const ctrl = new AbortController();
@@ -36,6 +41,7 @@ export async function fetchPrices(symbols) {
       const d = data[COINS[s]];
       if (d && Number.isFinite(Number(d.usd))) out[s] = { usd: Number(d.usd), change: Number.isFinite(Number(d.usd_24h_change)) ? Number(d.usd_24h_change) : null };
     }
+    if (env?.DB) await db.set(env, cacheKey, JSON.stringify({ at: Date.now(), out })).catch(() => {});
     return out;
   } catch {
     return null;
@@ -66,7 +72,7 @@ async function watchlist(env, userId) {
 async function pricesText(env, userId) {
   const mine = await watchlist(env, userId);
   const syms = mine.length ? mine : DEFAULTS;
-  const prices = await fetchPrices(syms);
+  const prices = await fetchPrices(syms, env);
   const head = "◆ <b>WEB3 TOOLKIT</b>\n\n";
   if (!prices || !Object.keys(prices).length) return `${head}${DOWN}`;
   const w = Math.max(...syms.map((s) => s.length));
@@ -182,7 +188,7 @@ export default {
         }
       }
       if (!live.length) return summary;
-      const prices = await fetchPrices([...new Set(live.map((r) => r.symbol))]);
+      const prices = await fetchPrices([...new Set(live.map((r) => r.symbol))], env);
       if (!prices) return { ...summary, error: "prices unavailable" };
       for (const r of live) {
         const p = prices[r.symbol];
@@ -193,11 +199,18 @@ export default {
         const res = await db.run(env, "UPDATE price_alerts SET active = 0, triggered_at = ? WHERE id = ? AND active = 1", now(), r.id);
         if (!res?.meta?.changes) continue;
         const sym = r.symbol.toUpperCase();
-        await api(env, "sendMessage", {
+        const direction = r.direction === "above" ? "above" : "below";
+        const sent = await api(env, "sendMessage", {
           chat_id: r.user_id, parse_mode: "HTML",
-          text: `🔔 <b>${sym}</b> is ${r.direction} ${money(r.price)}\n\nNow: <b>${money(p.usd)}</b>${p.change === null ? "" : ` (${p.change >= 0 ? "▲" : "▼"} ${Math.abs(p.change).toFixed(2)}% 24h)`}\n\nThis alert has fired and is now off. Set again with\n<code>/alert ${r.symbol} ${r.direction} ${r.price}</code>\n\n${FOOTER}`,
+          text: `🔔 <b>${esc(sym)}</b> is ${direction} ${money(r.price)}\n\nNow: <b>${money(p.usd)}</b>${p.change === null ? "" : ` (${p.change >= 0 ? "▲" : "▼"} ${Math.abs(p.change).toFixed(2)}% 24h)`}\n\nThis alert has fired and is now off. Set again with\n<code>/alert ${esc(r.symbol)} ${direction} ${r.price}</code>\n\n${FOOTER}`,
           reply_markup: kb([cb("🔔 My alerts", "tk:a"), cb("🧰 Toolkit", "tk:home")]),
         });
+        if (!sent) {
+          // Delivery failed (blocked bot, Telegram hiccup): put the alert
+          // back so the next hourly check can try again instead of losing it.
+          await db.run(env, "UPDATE price_alerts SET active = 1, triggered_at = NULL WHERE id = ?", r.id);
+          continue;
+        }
         summary.fired++;
       }
       return summary;

@@ -5,7 +5,7 @@
 import { activeTier, botToken, db, TIERS } from "../bot/core.js";
 
 const enc = new TextEncoder();
-const MAX_AGE_SECS = 86400; // initData older than a day must be refreshed by reopening the Mini App
+const MAX_AGE_SECS = 3600; // initData older than a day must be refreshed by reopening the Mini App
 
 async function hmac(keyBytes, message) {
   const key = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);

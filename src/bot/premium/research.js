@@ -1,7 +1,7 @@
 // Research Desk: admin desk notes for Pro+, an archive in DMs, and the Monday members briefing.
 import { paidChats, t } from "../core.js";
 import { londonTime } from "../content.js";
-import { answer, api, broadcast, cb, db, edit, esc, kb, membersAtLeast, need, now, say, url } from "./kit.js";
+import { answer, api, broadcast, cb, db, edit, esc, kb, membersAtLeast, need, now, say, TIERS, url } from "./kit.js";
 
 const NFA = "<i>Education only. Not financial advice.</i>";
 const PER_PAGE = 5;
@@ -121,6 +121,7 @@ async function hourly(env, c, date) {
   }
   await db.run(env, "UPDATE posts SET chat = ?, message_id = ?, title = ? WHERE slot = ?", String(members), msg.message_id, queued ? "Weekly members briefing" : fw.title, slot);
   if (queued) await db.run(env, "UPDATE research_notes SET posted_message_id = ?, posted_at = ? WHERE id = ?", msg.message_id, now(), queued.id);
+  else await db.run(env, "INSERT INTO research_notes (kind, title, body, tier, created_at, posted_message_id, posted_at) VALUES ('brief', ?, ?, 'scout', ?, ?, ?)", fw.title, body, now(), msg.message_id, now());
 
   const link = groupLink(members, msg.message_id);
   const ids = (await membersAtLeast(env, "scout")).map((r) => r.id);
@@ -139,11 +140,18 @@ function show(ctx, q, text, markup) {
   return edit(ctx, q, text, markup);
 }
 
-async function archive(env, page) {
-  const total = Number((await db.first(env, "SELECT COUNT(*) AS n FROM research_notes WHERE kind = 'note'"))?.n || 0);
+// Tier keys a rank may read. Notes carry their own minimum tier, so the
+// archive and note view filter on it as well as the Pro gate: a future
+// Council-only note must not leak to Pro members through either path.
+const tiersForRank = (rank) => Object.entries(TIERS).filter(([, t]) => t.rank <= rank).map(([k]) => k);
+
+async function archive(env, page, rank) {
+  const tiers = tiersForRank(rank);
+  const inTiers = `tier IN (${tiers.map(() => "?").join(",")})`;
+  const total = Number((await db.first(env, `SELECT COUNT(*) AS n FROM research_notes WHERE kind = 'note' AND ${inTiers}`, ...tiers))?.n || 0);
   const pages = Math.max(1, Math.ceil(total / PER_PAGE));
   page = Math.min(Math.max(0, page | 0), pages - 1);
-  const rows = await db.all(env, "SELECT id, title, created_at FROM research_notes WHERE kind = 'note' ORDER BY id DESC LIMIT ? OFFSET ?", PER_PAGE, page * PER_PAGE);
+  const rows = await db.all(env, `SELECT id, title, created_at FROM research_notes WHERE kind = 'note' AND ${inTiers} ORDER BY id DESC LIMIT ? OFFSET ?`, ...tiers, PER_PAGE, page * PER_PAGE);
   const intro = "◆ <b>RESEARCH DESK</b>\n\n";
   if (!rows.length) {
     return { text: `${intro}No desk notes yet. The first one lands here soon, and you will get a heads-up when it does. ✨`, markup: kb([cb("🏛 Hub", "hub")]) };
@@ -160,8 +168,11 @@ async function archive(env, page) {
   };
 }
 
-async function noteView(env, id) {
+async function noteView(env, id, rank) {
   const r = await db.first(env, "SELECT * FROM research_notes WHERE id = ? AND kind = 'note'", id);
+  if (r && !(TIERS[r.tier] && TIERS[r.tier].rank <= rank)) {
+    return { text: "That note is for a higher membership tier.", markup: kb([cb("‹ Archive", "rs:p:0"), cb("🏛 Hub", "hub")]) };
+  }
   const back = kb([cb("‹ Archive", "rs:p:0"), cb("🏛 Hub", "hub")]);
   if (!r) return { text: "That note is no longer on the desk.", markup: back };
   const header = `◆ <b>RESEARCH DESK</b>  <i>${ymd(r.created_at)}</i>`;
@@ -176,7 +187,7 @@ export default {
       tier: "pro",
       run: async (ctx, chatId, arg) => {
         const id = Number(String(arg || "").trim());
-        const v = Number.isInteger(id) && id > 0 ? await noteView(ctx.env, id) : await archive(ctx.env, 0);
+        const v = Number.isInteger(id) && id > 0 ? await noteView(ctx.env, id, ctx.rank) : await archive(ctx.env, 0, ctx.rank);
         return say(ctx, chatId, v.text, v.markup);
       },
     },
@@ -188,7 +199,7 @@ export default {
       await answer(ctx, q);
       const chatId = q.message?.chat.id ?? q.from.id;
       if (!(await need(ctx, "pro", chatId))) return;
-      const v = action === "n" ? await noteView(ctx.env, Number(value)) : await archive(ctx.env, action === "p" ? Number(value) : 0);
+      const v = action === "n" ? await noteView(ctx.env, Number(value), ctx.rank) : await archive(ctx.env, action === "p" ? Number(value) : 0, ctx.rank);
       return show(ctx, q, v.text, v.markup);
     },
   },
