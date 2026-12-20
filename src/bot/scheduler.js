@@ -1,0 +1,145 @@
+// Publishing to the channel and the Vault, on schedule or on demand.
+import { api, db, esc, kb, now, t, url, TIERS } from "./core.js";
+import { buildPost, buildRecap, GROUP_SLOTS, SLOTS } from "./content.js";
+
+const CAPTION_MAX = 1024;
+const day = (d) => d.toISOString().slice(0, 10);
+
+// Buttons under every channel post. The share button needs the post's own
+// link, so it is added by editing the markup once the message id is known.
+export function channelKeyboard(c, post, messageId) {
+  const link = messageId ? t.channel(c, messageId) : t.channel(c);
+  const shareText = post.cta === "share" ? "OrbitTitans: Web3 research and education on Telegram" : `${plain(post.title)} · via OrbitTitans`;
+  const join = post.cta === "research"
+    ? url("♛ Read it as a member", t.me(c, "ch_research"))
+    : url("♛ Join OrbitTitans", t.me(c, `ch_${post.kind}`));
+  return kb(
+    [url("↗ Share", t.share(post.cta === "share" ? t.channel(c) : link, shareText)), url("💬 Discuss in the Vault", t.group(c))],
+    [join],
+  );
+}
+
+const plain = (html) => String(html || "").replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+// Sends a post (evergreen HTML or an admin draft with entities) to a chat.
+// Returns the sent message or null.
+export async function sendPost(env, c, chatId, post, { keyboard = true } = {}) {
+  const photo = t.art(c, post.art);
+  const markup = keyboard ? channelKeyboard(c, post) : undefined;
+  const fmt = post.entities ? { entities: post.entities } : { parse_mode: "HTML" };
+  const body = post.entities ? post.text : post.caption;
+  let msg;
+  if (body.length <= CAPTION_MAX) {
+    msg = await api(env, "sendPhoto", {
+      chat_id: chatId, photo, caption: body, reply_markup: markup,
+      ...(post.entities ? { caption_entities: post.entities } : { parse_mode: "HTML" }),
+    });
+  } else {
+    // Long posts: the banner rides as a large link preview above the text (up to 4096 chars).
+    msg = await api(env, "sendMessage", {
+      chat_id: chatId, text: body, reply_markup: markup, ...fmt,
+      link_preview_options: { url: photo, prefer_large_media: true, show_above_text: true },
+    });
+  }
+  if (msg && keyboard) {
+    await api(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: msg.message_id, reply_markup: channelKeyboard(c, post, msg.message_id) });
+  }
+  if (msg && post.poll) {
+    await api(env, "sendPoll", {
+      chat_id: chatId, question: post.poll.question,
+      options: post.poll.options.map((text) => ({ text })), is_anonymous: true,
+    });
+  }
+  return msg;
+}
+
+export function draftPost(draft) {
+  const text = draft.text;
+  const firstLine = text.split("\n").find((l) => l.trim()) || "Update";
+  return {
+    kind: "draft", art: draft.art, text, entities: draft.entities ? JSON.parse(draft.entities) : [],
+    title: esc(firstLine.slice(0, 60)),
+  };
+}
+
+async function claimSlot(env, slot, kind) {
+  const r = await db.run(env, "INSERT OR IGNORE INTO posts (slot, kind, created_at) VALUES (?, ?, ?)", slot, kind, now());
+  return r.meta.changes > 0;
+}
+
+async function recordPost(env, slot, post, chat, msg) {
+  if (!msg) return db.run(env, "DELETE FROM posts WHERE slot = ?", slot); // free the slot for a retry
+  return db.run(env, "UPDATE posts SET title = ?, chat = ?, message_id = ? WHERE slot = ?", post.title, chat, msg.message_id, slot);
+}
+
+// Picks what goes out in today's channel slot.
+export async function channelPostFor(env, c, d = new Date(), { useDrafts = true } = {}) {
+  const slot = SLOTS[d.getUTCDay()];
+  if (slot.kind === "recap") {
+    const since = now() - 6.5 * 86400;
+    const posts = await db.all(env, "SELECT title, message_id FROM posts WHERE chat = ? AND message_id IS NOT NULL AND created_at > ? AND kind != 'recap' ORDER BY created_at", `@${c.channel}`, since);
+    return { post: buildRecap(posts, c, d) };
+  }
+  if (useDrafts && slot.kind !== "pulse") {
+    const draft = await db.first(env, "SELECT * FROM drafts WHERE status = 'queued' ORDER BY id LIMIT 1");
+    if (draft) return { post: draftPost(draft), draft };
+  }
+  return { post: buildPost(slot.kind, d) };
+}
+
+export async function runChannel(env, c, d = new Date(), { force = false } = {}) {
+  const key = `${day(d)}:channel${force ? `:${now()}` : ""}`;
+  const chat = `@${c.channel}`;
+  const { post, draft } = await channelPostFor(env, c, d);
+  if (!(await claimSlot(env, key, post.kind))) return { skipped: "already posted" };
+  const msg = await sendPost(env, c, chat, post);
+  await recordPost(env, key, post, chat, msg);
+  if (msg && draft) await db.run(env, "UPDATE drafts SET status = 'posted', posted_at = ? WHERE id = ?", now(), draft.id);
+  return { ok: !!msg, kind: post.kind, message_id: msg?.message_id };
+}
+
+export async function publishDraftNow(env, c, draft) {
+  const chat = `@${c.channel}`;
+  const key = `draft:${draft.id}`;
+  const post = draftPost(draft);
+  if (!(await claimSlot(env, key, "draft"))) return null;
+  const msg = await sendPost(env, c, chat, post);
+  await recordPost(env, key, post, chat, msg);
+  if (msg) await db.run(env, "UPDATE drafts SET status = 'posted', posted_at = ? WHERE id = ?", now(), draft.id);
+  return msg;
+}
+
+export async function runGroup(env, c, d = new Date()) {
+  const slot = GROUP_SLOTS[d.getUTCDay()];
+  if (!slot) return { skipped: "no group post today" };
+  const key = `${day(d)}:group`;
+  const chat = `@${c.group}`;
+  if (!(await claimSlot(env, key, slot.kind))) return { skipped: "already posted" };
+  const post = buildPost(slot.kind, d);
+  const msg = await api(env, "sendPhoto", {
+    chat_id: chat, photo: t.art(c, post.art), caption: post.caption, parse_mode: "HTML",
+    reply_markup: kb([url("📡 Channel", t.channel(c)), url("♛ OrbitTitans bot", t.me(c))]),
+  });
+  await recordPost(env, key, post, chat, msg);
+  if (msg) await api(env, "pinChatMessage", { chat_id: chat, message_id: msg.message_id, disable_notification: true });
+  return { ok: !!msg, kind: post.kind };
+}
+
+// Removes members whose paid period ended more than a day ago, and tells them kindly.
+export async function expireMembers(env, c) {
+  const due = await db.all(env, "SELECT id, tier FROM users WHERE tier IS NOT NULL AND sub_until IS NOT NULL AND sub_until < ? LIMIT 50", now() - 86400);
+  for (const u of due) {
+    for (const chat of [c.membersChat, u.tier === "council" ? c.councilChat : ""].filter(Boolean)) {
+      await api(env, "banChatMember", { chat_id: chat, user_id: u.id, until_date: now() + 60 });
+      await api(env, "unbanChatMember", { chat_id: chat, user_id: u.id, only_if_banned: true });
+    }
+    await db.run(env, "UPDATE users SET tier = NULL WHERE id = ?", u.id);
+    const tier = TIERS[u.tier];
+    await api(env, "sendMessage", {
+      chat_id: u.id, parse_mode: "HTML",
+      text: `Your <b>${tier?.name || "OrbitTitans"}</b> membership has ended. Thank you for being part of the orbit. ♛\n\nThe free channel and the Vault are always open, and you can come back any time.`,
+      reply_markup: kb([url(`Renew ${tier?.name || ""} ★${tier?.stars || ""}`.trim(), t.me(c, `tier_${u.tier}`))], [url("📡 Free channel", t.channel(c))]),
+    });
+  }
+  return due.length;
+}

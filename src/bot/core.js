@@ -1,0 +1,102 @@
+// Shared helpers: config, Telegram API calls, D1 access, formatting.
+
+export const TIERS = {
+  scout: { name: "Scout", stars: 250, blurb: "For curious newcomers building a solid base.", perks: ["Private members group", "Weekly market briefing", "Academy: Foundations track", "Community AMAs"] },
+  pro: { name: "Pro", stars: 750, blurb: "For active participants who want the full research desk.", perks: ["Everything in Scout", "Full Titan Research archive", "All Academy tracks", "Web3 Toolkit and alerts", "Monthly live strategy session"] },
+  council: { name: "Council", stars: 2500, blurb: "For builders, funds and operators. Seats are capped.", perks: ["Everything in Pro", "Private Council chat", "Quarterly founder roundtables", "Priority research requests", "Early access to partner deals"] },
+};
+export const SUB_PERIOD = 2592000; // 30 days, the only period Telegram allows for Stars subscriptions
+
+export function config(env) {
+  const list = (s) => String(s || "").split(",").map((x) => x.trim()).filter(Boolean);
+  return {
+    bot: env.BOT_USERNAME || "OrbitTitansBot",
+    channel: env.CHANNEL_USERNAME || "OrbitTitans_Intel",
+    group: env.GROUP_USERNAME || "OrbitVault_web",
+    site: (env.SITE_URL || "https://orbittitans-web.jazzfb645.workers.dev").replace(/\/$/, ""),
+    admins: new Set(list(env.ADMIN_IDS).map(Number)),
+    membersChat: env.MEMBERS_CHAT_ID || "", // private chat every paid tier joins
+    councilChat: env.COUNCIL_CHAT_ID || "", // extra private chat for Council
+  };
+}
+
+// Calls the Bot API. Returns the result, or null on failure (logged, never thrown),
+// so one failed call never breaks the rest of an update.
+export async function api(env, method, body = {}) {
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!data.ok) console.warn(`tg ${method} failed`, data.error_code, data.description);
+    return data.ok ? data.result : null;
+  } catch (err) {
+    console.error(`tg ${method} error`, err);
+    return null;
+  }
+}
+
+// D1 helpers. Without a DB binding the bot still runs, it just forgets.
+export const db = {
+  async first(env, sql, ...args) {
+    return env.DB ? env.DB.prepare(sql).bind(...args).first() : null;
+  },
+  async all(env, sql, ...args) {
+    return env.DB ? (await env.DB.prepare(sql).bind(...args).all()).results : [];
+  },
+  async run(env, sql, ...args) {
+    return env.DB ? env.DB.prepare(sql).bind(...args).run() : { meta: { changes: 1 } };
+  },
+  async get(env, k) {
+    return (await this.first(env, "SELECT v FROM kv WHERE k = ?", k))?.v ?? null;
+  },
+  async set(env, k, v) {
+    return this.run(env, "INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", k, String(v));
+  },
+};
+
+export const now = () => Math.floor(Date.now() / 1000);
+
+export const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+export const mention = (u) => `<a href="tg://user?id=${u.id}">${esc(u.first_name || "Titan")}</a>`;
+
+// Referral codes are the user id in base 36: short, stable, nothing to store.
+export const refCode = (id) => Number(id).toString(36);
+export const refId = (code) => (/^[0-9a-z]{1,12}$/.test(code) ? parseInt(code, 36) : null);
+
+export const t = {
+  me: (c, start) => `https://t.me/${c.bot}${start ? `?start=${start}` : ""}`,
+  channel: (c, id) => `https://t.me/${c.channel}${id ? `/${id}` : ""}`,
+  group: (c) => `https://t.me/${c.group}`,
+  share: (url, text) => `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`,
+  art: (c, name) => `${c.site}/assets/tg/${name}.jpg`,
+};
+
+export const kb = (...rows) => ({ inline_keyboard: rows.filter((r) => r && r.length) });
+export const url = (text, href) => ({ text, url: href });
+export const cb = (text, data) => ({ text, callback_data: data });
+
+// Upserts the sender into users and returns the row.
+export async function touchUser(env, u, extra = {}) {
+  await db.run(
+    env,
+    `INSERT INTO users (id, username, first_name, created_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET username = excluded.username, first_name = excluded.first_name`,
+    u.id, u.username || null, u.first_name || null, now(),
+  );
+  if (extra.inGroup) await db.run(env, "UPDATE users SET in_group_since = COALESCE(in_group_since, ?) WHERE id = ?", now(), u.id);
+  return db.first(env, "SELECT * FROM users WHERE id = ?", u.id);
+}
+
+export async function isAdmin(env, c, userId) {
+  if (c.admins.has(Number(userId))) return true;
+  const claimed = await db.get(env, "admins");
+  return claimed ? claimed.split(",").map(Number).includes(Number(userId)) : false;
+}
+
+export async function adminIds(env, c) {
+  const claimed = (await db.get(env, "admins")) || "";
+  return [...new Set([...c.admins, ...claimed.split(",").filter(Boolean).map(Number)])];
+}

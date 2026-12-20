@@ -1,0 +1,432 @@
+// Handles every Telegram update: private chats, the Vault group, payments and admin tools.
+import { adminIds, api, cb, db, esc, isAdmin, kb, mention, now, refCode, refId, SUB_PERIOD, t, TIERS, touchUser, url } from "./core.js";
+import { buildPost, SLOTS } from "./content.js";
+import { channelPostFor, publishDraftNow, runChannel, sendPost } from "./scheduler.js";
+import { setAdminCommands } from "./setup.js";
+
+const ARTS = ["announce", "monday", "research", "academy", "safety", "live", "invite", "members"];
+const RULES_SHORT = "Vault rules: 1) Be kind. 2) No spam, shilling or paid promos. 3) No DMs selling anything. 4) Admins never DM first. 5) Education only, not financial advice.";
+const RULES = `<b>Vault rules</b> ♛
+
+1. Be kind. Everyone starts somewhere.
+2. No spam, shilling, referral links or paid promos.
+3. No unsolicited DMs. Admins will <b>never</b> DM you first.
+4. Share sources and context, not just tickers.
+5. Education only, not financial advice. Do your own research.
+
+Break them and you may be removed. Keep them and the Vault stays worth being in.`;
+
+export async function handleUpdate(update, env, c) {
+  if (update.pre_checkout_query) return preCheckout(update.pre_checkout_query, env);
+  if (update.callback_query) return onCallback(update.callback_query, env, c);
+  const m = update.message;
+  if (!m || !m.from) return;
+  if (m.successful_payment) return onPayment(m, env, c);
+  if (m.chat.type === "private") return onPrivate(m, env, c);
+  if (m.chat.type === "group" || m.chat.type === "supergroup") return onGroup(m, env, c);
+}
+
+/* ---------- Private chat ---------- */
+
+function startCaption(u) {
+  return `<b>Welcome to OrbitTitans, ${esc(u.first_name || "Titan")}.</b> ♛
+
+Intelligence for the next orbit: research, a crypto academy and a community of serious builders, all inside Telegram.
+
+Where would you like to start?`;
+}
+const startKeyboard = (c) => kb(
+  [cb("♛ Memberships", "m:tiers")],
+  [url("📡 Free channel", t.channel(c)), url("💬 The Vault", t.group(c))],
+  [cb("🤝 Invite friends", "m:invite"), cb("❔ Help", "m:help")],
+);
+
+function tiersView(c) {
+  const lines = Object.values(TIERS).map((x) => `<b>${x.name}</b>  ·  ★${x.stars.toLocaleString("en-US")} a month\n${x.blurb}`).join("\n\n");
+  return {
+    caption: `<b>Choose your orbit.</b>\n\n${lines}\n\nPaid in Telegram Stars. Renews monthly, cancel any time.`,
+    reply_markup: kb(
+      Object.entries(TIERS).map(([k, x]) => cb(`${x.name} ★${x.stars.toLocaleString("en-US")}`, `t:${k}`)),
+      [url("Compare on the website", `${c.site}/#memberships`)],
+      [cb("‹ Back", "m:home")],
+    ),
+  };
+}
+
+async function tierView(env, c, user, key) {
+  const x = TIERS[key];
+  const link = await api(env, "createInvoiceLink", {
+    title: `OrbitTitans ${x.name}`,
+    description: `${x.name} membership for 30 days. ${x.perks.join(" · ")}`.slice(0, 255),
+    payload: `sub:${key}:${user.id}`,
+    currency: "XTR",
+    prices: [{ label: `${x.name} · 30 days`, amount: x.stars }],
+    subscription_period: SUB_PERIOD,
+  });
+  return {
+    caption: `<b>${x.name}</b>  ·  ★${x.stars.toLocaleString("en-US")} a month\n<i>${x.blurb}</i>\n\n${x.perks.map((p) => `✓ ${p}`).join("\n")}\n\nCheckout runs on Telegram's own payment sheet. Your access link arrives here the moment you pay.`,
+    reply_markup: kb(
+      link ? [url(`Pay ★${x.stars.toLocaleString("en-US")} with Stars`, link)] : [],
+      [cb("‹ All memberships", "m:tiers")],
+    ),
+  };
+}
+
+async function inviteView(env, c, user) {
+  const link = t.me(c, `ref_${refCode(user.id)}`);
+  const invited = await db.first(env, "SELECT COUNT(*) AS n FROM users WHERE referred_by = ?", user.id);
+  const paid = await db.first(env, "SELECT COUNT(DISTINCT u.id) AS n FROM users u JOIN payments p ON p.user_id = u.id WHERE u.referred_by = ?", user.id);
+  return {
+    caption: `<b>Bring a Titan.</b> 🤝
+
+Your personal link:
+<code>${link}</code>
+
+Invited: <b>${invited?.n ?? 0}</b>  ·  Joined the club: <b>${paid?.n ?? 0}</b>
+
+When someone you invite becomes a member, you earn a share in Stars on every renewal. Tap share and send it to a friend or group.`,
+    reply_markup: kb(
+      [url("↗ Share my link", t.share(link, "Join me on OrbitTitans: Web3 research, an academy and a great community on Telegram."))],
+      [cb("‹ Back", "m:home")],
+    ),
+  };
+}
+
+function helpView(c, admin) {
+  const adminLines = admin ? `
+
+<b>Admin</b>
+Send me any text to draft a channel post.
+/schedule  the weekly rhythm and queue
+/preview  see tomorrow's post here first
+/postnow  publish today's slot again
+/stats  members, payments and referrals
+/reply <i>id text</i>  answer a support message` : "";
+  return {
+    caption: `<b>How can I help?</b>
+
+/start  main menu
+/invite  your personal invite link
+/subscription  your membership
+/support <i>message</i>  talk to the team
+/rules  community rules${adminLines}`,
+    reply_markup: kb([url("📡 Channel", t.channel(c)), url("💬 Vault", t.group(c))], [cb("‹ Back", "m:home")]),
+  };
+}
+
+async function sendMenu(env, c, chatId, view, art = "start") {
+  return api(env, "sendPhoto", { chat_id: chatId, photo: t.art(c, art), caption: view.caption, parse_mode: "HTML", reply_markup: view.reply_markup });
+}
+
+async function onPrivate(m, env, c) {
+  const u = m.from;
+  const existed = await db.first(env, "SELECT id FROM users WHERE id = ?", u.id);
+  await touchUser(env, u);
+  const admin = await isAdmin(env, c, u.id);
+  const text = m.text || "";
+  const [cmd, ...rest] = text.trim().split(/\s+/);
+  const arg = rest.join(" ");
+  const command = cmd?.startsWith("/") ? cmd.split("@")[0].toLowerCase() : null;
+
+  if (command === "/start") {
+    const p = rest[0] || "";
+    if (p.startsWith("ref_") && !existed) {
+      const inviter = refId(p.slice(4));
+      if (inviter && inviter !== u.id) await db.run(env, "UPDATE users SET referred_by = ? WHERE id = ? AND referred_by IS NULL", inviter, u.id);
+    }
+    if (p.startsWith("tier_") && TIERS[p.slice(5)]) return sendMenu(env, c, m.chat.id, await tierView(env, c, u, p.slice(5)), "members");
+    if (p === "invite") return sendMenu(env, c, m.chat.id, await inviteView(env, c, u), "invite");
+    if (p === "support") return api(env, "sendMessage", { chat_id: m.chat.id, text: "Write /support followed by your question, and the team will reply right here. 💬" });
+    return sendMenu(env, c, m.chat.id, { caption: startCaption(u), reply_markup: startKeyboard(c) });
+  }
+  if (command === "/invite") return sendMenu(env, c, m.chat.id, await inviteView(env, c, u), "invite");
+  if (command === "/help") return sendMenu(env, c, m.chat.id, helpView(c, admin), "start");
+  if (command === "/rules") return api(env, "sendMessage", { chat_id: m.chat.id, text: RULES, parse_mode: "HTML" });
+  if (command === "/members" || command === "/tiers") return sendMenu(env, c, m.chat.id, tiersView(c), "members");
+  if (command === "/subscription") return subscription(env, c, m.chat.id, u);
+  if (command === "/support") return support(env, c, m, arg);
+  if (command === "/whoami") return api(env, "sendMessage", { chat_id: m.chat.id, text: `Your Telegram id is <code>${u.id}</code>.`, parse_mode: "HTML" });
+  if (command === "/claim") return claim(env, c, m.chat.id, u);
+
+  if (admin) {
+    if (command === "/schedule") return schedule(env, c, m.chat.id);
+    if (command === "/preview") return preview(env, c, m.chat.id, arg);
+    if (command === "/postnow") {
+      const r = await runChannel(env, c, new Date(), { force: true });
+      return api(env, "sendMessage", { chat_id: m.chat.id, text: r.ok ? `Posted ${r.kind} to the channel. ✓` : "That did not post. Check the bot is an admin in the channel." });
+    }
+    if (command === "/stats") return stats(env, m.chat.id);
+    if (command === "/reply") {
+      const [id, ...words] = rest;
+      if (!Number(id) || !words.length) return api(env, "sendMessage", { chat_id: m.chat.id, text: "Use: /reply <user id> <message>" });
+      const sent = await api(env, "sendMessage", { chat_id: Number(id), text: `💬 <b>OrbitTitans team</b>\n\n${esc(words.join(" "))}`, parse_mode: "HTML" });
+      return api(env, "sendMessage", { chat_id: m.chat.id, text: sent ? "Sent. ✓" : "Could not deliver. They may have blocked the bot." });
+    }
+    if (!command && text) return newDraft(env, c, m);
+  }
+  if (!command && text) {
+    return api(env, "sendMessage", { chat_id: m.chat.id, text: "Thanks for the message! To reach the team, write /support followed by your question. Or tap /start for the menu." });
+  }
+  return api(env, "sendMessage", { chat_id: m.chat.id, text: "I did not catch that. Tap /help to see what I can do." });
+}
+
+async function subscription(env, c, chatId, u) {
+  const row = await db.first(env, "SELECT tier, sub_until FROM users WHERE id = ?", u.id);
+  const tier = row?.tier && TIERS[row.tier];
+  const text = tier
+    ? `You are a <b>${tier.name}</b> member. ♛\nPaid through <b>${new Date(row.sub_until * 1000).toUTCString().slice(0, 16)}</b>, renewing automatically.\n\nTo cancel or manage it, open Telegram <b>Settings › My Stars</b>. Access continues to the end of the paid period.`
+    : "You do not have an active membership yet. The free channel and the Vault are always open.";
+  return api(env, "sendMessage", {
+    chat_id: chatId, text, parse_mode: "HTML",
+    reply_markup: kb(tier ? [] : [cb("♛ See memberships", "m:tiers")], [cb("💬 Support", "m:support")]),
+  });
+}
+
+async function support(env, c, m, arg) {
+  if (!arg) return api(env, "sendMessage", { chat_id: m.chat.id, text: "Write /support followed by your question, for example:\n/support I paid but did not get my link\n\nThe team will reply right here." });
+  const admins = await adminIds(env, c);
+  for (const id of admins) {
+    await api(env, "sendMessage", {
+      chat_id: id, parse_mode: "HTML",
+      text: `🛟 <b>Support</b> from ${mention(m.from)}${m.from.username ? ` @${esc(m.from.username)}` : ""}\n\n${esc(arg)}\n\nReply with:\n<code>/reply ${m.from.id} </code>`,
+    });
+  }
+  return api(env, "sendMessage", { chat_id: m.chat.id, text: admins.length ? "Got it. The team will reply here as soon as they can. 🙏" : "Thanks. Support is being set up, please try again soon." });
+}
+
+async function claim(env, c, chatId, u) {
+  const open = Number(await db.get(env, "claim_open_until")) || 0;
+  const existing = await adminIds(env, c);
+  if (existing.includes(u.id)) return api(env, "sendMessage", { chat_id: chatId, text: "You are already an admin. ✓" });
+  if (existing.length || now() > open) return api(env, "sendMessage", { chat_id: chatId, text: "Admin claim is closed. Ask an existing admin to add your id to ADMIN_IDS." });
+  await db.set(env, "admins", String(u.id));
+  await db.set(env, "claim_open_until", "0");
+  await setAdminCommands(env, [u.id]);
+  return api(env, "sendMessage", { chat_id: chatId, text: "You are now the bot admin. ✓\n\nSend me any text and I will turn it into a channel post with art. Tap /help for admin tools." });
+}
+
+/* ---------- Admin tools ---------- */
+
+const draftKeyboard = (d) => kb(
+  [cb(`🖼 Art: ${d.art} ↻`, `d:art:${d.id}`)],
+  [cb("🚀 Publish now", `d:pub:${d.id}`), cb("🗓 Next slot", `d:q:${d.id}`)],
+  [cb("🗑 Discard", `d:x:${d.id}`)],
+);
+
+async function newDraft(env, c, m) {
+  const r = await db.run(env, "INSERT INTO drafts (text, entities, art, created_at) VALUES (?, ?, 'announce', ?)", m.text, JSON.stringify(m.entities || []), now());
+  const id = r.meta.last_row_id;
+  if (!id) return api(env, "sendMessage", { chat_id: m.chat.id, text: "Drafts need the database. Add the D1 binding first." });
+  const d = await db.first(env, "SELECT * FROM drafts WHERE id = ?", id);
+  await api(env, "sendMessage", { chat_id: m.chat.id, text: "Here is your post as it will look. Pick the art, then publish or queue it. ✍️" });
+  return previewDraft(env, c, m.chat.id, d);
+}
+
+async function previewDraft(env, c, chatId, d) {
+  const post = { kind: "draft", art: d.art, text: d.text, entities: JSON.parse(d.entities || "[]"), title: "" };
+  const msg = await sendPost(env, c, chatId, post, { keyboard: false });
+  if (msg) await api(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: msg.message_id, reply_markup: draftKeyboard(d) });
+  return msg;
+}
+
+async function schedule(env, c, chatId) {
+  const queued = await db.all(env, "SELECT id, substr(text, 1, 40) AS t FROM drafts WHERE status = 'queued' ORDER BY id");
+  const names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const rhythm = [1, 2, 3, 4, 5, 6, 0].map((i) => `${names[i]}  ${SLOTS[i].tag}`).join("\n");
+  const q = queued.length ? queued.map((d) => `#${d.id}  ${esc(d.t)}…`).join("\n") : "Nothing queued. Evergreen posts will run.";
+  return api(env, "sendMessage", {
+    chat_id: chatId, parse_mode: "HTML",
+    text: `<b>Channel · daily 14:00 UTC</b>\n<pre>${rhythm}</pre>\n<b>Vault · 18:00 UTC</b>\n<pre>Mon  WEEKLY GOALS\nFri  WINS &amp; LESSONS</pre>\n<b>Queue</b> (replaces the next slot, except Fri poll and Sun recap)\n${q}`,
+  });
+}
+
+async function preview(env, c, chatId, kind) {
+  if (kind && Object.values(SLOTS).some((s) => s.kind === kind) && kind !== "recap") {
+    return sendPost(env, c, chatId, buildPost(kind), { keyboard: false });
+  }
+  const tomorrow = new Date(Date.now() + 86400000);
+  const { post } = await channelPostFor(env, c, tomorrow);
+  await api(env, "sendMessage", { chat_id: chatId, text: `Tomorrow's post (${post.kind}). Try /preview academy, safety, research, pulse, terms or monday.` });
+  return sendPost(env, c, chatId, post, { keyboard: false });
+}
+
+async function stats(env, chatId) {
+  const q = (sql, ...a) => db.first(env, sql, ...a).then((r) => r?.n ?? 0);
+  const [users, members, stars, refs, vault] = await Promise.all([
+    q("SELECT COUNT(*) AS n FROM users"),
+    q("SELECT COUNT(*) AS n FROM users WHERE tier IS NOT NULL"),
+    q("SELECT COALESCE(SUM(amount), 0) AS n FROM payments WHERE created_at > ?", now() - 30 * 86400),
+    q("SELECT COUNT(*) AS n FROM users WHERE referred_by IS NOT NULL"),
+    q("SELECT COUNT(*) AS n FROM users WHERE in_group_since > ?", now() - 7 * 86400),
+  ]);
+  const byTier = await db.all(env, "SELECT tier, COUNT(*) AS n FROM users WHERE tier IS NOT NULL GROUP BY tier");
+  return api(env, "sendMessage", {
+    chat_id: chatId, parse_mode: "HTML",
+    text: `<b>OrbitTitans · stats</b>\n<pre>Bot users        ${users}\nActive members   ${members}\n${byTier.map((r) => `  ${r.tier.padEnd(15)}${r.n}`).join("\n")}\nStars, 30 days   ★${stars}\nReferred users   ${refs}\nVault joins, 7d  ${vault}</pre>`,
+  });
+}
+
+/* ---------- Callbacks ---------- */
+
+async function onCallback(q, env, c) {
+  const data = q.data || "";
+  const chatId = q.message?.chat.id;
+  const messageId = q.message?.message_id;
+  const answer = (extra = {}) => api(env, "answerCallbackQuery", { callback_query_id: q.id, ...extra });
+
+  if (data === "rules") return answer({ text: RULES_SHORT, show_alert: true });
+
+  // Menus edit the photo card in place; from a plain text message they send a new card.
+  const edit = (view, art) => (q.message?.photo
+    ? api(env, "editMessageCaption", { chat_id: chatId, message_id: messageId, caption: view.caption, parse_mode: "HTML", reply_markup: view.reply_markup })
+    : sendMenu(env, c, chatId, view, art));
+  if (data === "m:home") { await answer(); return edit({ caption: startCaption(q.from), reply_markup: startKeyboard(c) }, "start"); }
+  if (data === "m:tiers") { await answer(); return edit(tiersView(c), "members"); }
+  if (data === "m:invite") { await answer(); return edit(await inviteView(env, c, q.from), "invite"); }
+  if (data === "m:help") { await answer(); return edit(helpView(c, await isAdmin(env, c, q.from.id)), "start"); }
+  if (data === "m:support") return answer({ text: "Write /support followed by your question and the team will reply in this chat.", show_alert: true });
+  if (data.startsWith("t:") && TIERS[data.slice(2)]) { await answer(); return edit(await tierView(env, c, q.from, data.slice(2)), "members"); }
+
+  if (data.startsWith("d:")) {
+    if (!(await isAdmin(env, c, q.from.id))) return answer({ text: "Admins only." });
+    const [, action, idStr] = data.split(":");
+    const d = await db.first(env, "SELECT * FROM drafts WHERE id = ?", Number(idStr));
+    if (!d || d.status === "posted" || d.status === "discarded") return answer({ text: "This draft is already done." });
+    if (action === "art") {
+      const art = ARTS[(ARTS.indexOf(d.art) + 1) % ARTS.length];
+      await db.run(env, "UPDATE drafts SET art = ? WHERE id = ?", art, d.id);
+      await answer({ text: `Art: ${art}` });
+      const nd = { ...d, art };
+      if (q.message?.photo) {
+        return api(env, "editMessageMedia", {
+          chat_id: chatId, message_id: messageId,
+          media: { type: "photo", media: t.art(c, art), caption: d.text, caption_entities: JSON.parse(d.entities || "[]") },
+          reply_markup: draftKeyboard(nd),
+        });
+      }
+      await api(env, "deleteMessage", { chat_id: chatId, message_id: messageId });
+      return previewDraft(env, c, chatId, nd);
+    }
+    if (action === "pub") {
+      const msg = await publishDraftNow(env, c, d);
+      await answer({ text: msg ? "Published ✓" : "Could not publish. Is the bot an admin in the channel?", show_alert: !msg });
+      if (msg) return api(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: messageId, reply_markup: kb([url("✓ Published · open post", t.channel(c, msg.message_id))]) });
+      return;
+    }
+    if (action === "q") {
+      await db.run(env, "UPDATE drafts SET status = 'queued' WHERE id = ?", d.id);
+      await answer({ text: "Queued for the next channel slot ✓" });
+      return api(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: messageId, reply_markup: kb([cb("🗓 Queued · publish now instead", `d:pub:${d.id}`)], [cb("🗑 Remove from queue", `d:x:${d.id}`)]) });
+    }
+    if (action === "x") {
+      await db.run(env, "UPDATE drafts SET status = 'discarded' WHERE id = ?", d.id);
+      await answer({ text: "Discarded" });
+      return api(env, "deleteMessage", { chat_id: chatId, message_id: messageId });
+    }
+  }
+  return answer();
+}
+
+/* ---------- Vault group ---------- */
+
+async function onGroup(m, env, c) {
+  const isVault = (m.chat.username || "").toLowerCase() === c.group.toLowerCase();
+
+  if (m.new_chat_members?.length) {
+    const people = m.new_chat_members.filter((u) => !u.is_bot);
+    for (const u of people) await touchUser(env, u, { inGroup: true });
+    await api(env, "deleteMessage", { chat_id: m.chat.id, message_id: m.message_id }); // tidy the join notice
+    if (!people.length || !isVault) return;
+    const names = people.map(mention).join(", ");
+    const prev = await db.get(env, "last_welcome");
+    const sent = await api(env, "sendPhoto", {
+      chat_id: m.chat.id, photo: t.art(c, "welcome"), parse_mode: "HTML",
+      caption: `Welcome to the Vault, ${names}! 👋
+
+Glad you are here. Quick start:
+▸ Say hi and tell us what you are into
+▸ Free research drops daily in the channel
+▸ Questions are always welcome, no matter how basic`,
+      reply_markup: kb([cb("📜 Rules", "rules"), url("📡 Channel", t.channel(c))], [url("♛ Explore OrbitTitans", t.me(c, "vault"))]),
+    });
+    if (sent) await db.set(env, "last_welcome", sent.message_id);
+    if (prev) await api(env, "deleteMessage", { chat_id: m.chat.id, message_id: Number(prev) }); // one welcome on screen at a time
+    return;
+  }
+  if (m.left_chat_member) return api(env, "deleteMessage", { chat_id: m.chat.id, message_id: m.message_id });
+
+  const text = m.text || m.caption || "";
+  const command = text.startsWith("/") ? text.split(/\s+/)[0].split("@")[0].toLowerCase() : null;
+  if (command === "/rules") return api(env, "sendMessage", { chat_id: m.chat.id, text: RULES, parse_mode: "HTML", reply_to_message_id: m.message_id });
+  if (command === "/links" || command === "/start") {
+    return api(env, "sendMessage", {
+      chat_id: m.chat.id, text: "<b>OrbitTitans links</b> ♛", parse_mode: "HTML", reply_to_message_id: m.message_id,
+      reply_markup: kb([url("📡 Channel", t.channel(c)), url("♛ Bot", t.me(c))], [url("🌐 Website", c.site)]),
+    });
+  }
+  if (command === "/invite") {
+    return api(env, "sendMessage", {
+      chat_id: m.chat.id, text: "Get your personal invite link in a private chat with me. 🤝", reply_to_message_id: m.message_id,
+      reply_markup: kb([url("🤝 Get my invite link", t.me(c, "invite"))]),
+    });
+  }
+
+  // Light anti-spam: links from people who joined in the last 24 hours are removed.
+  // Needs privacy mode off (BotFather › Bot Settings › Group Privacy) so the bot sees messages.
+  const hasLink = (m.entities || m.caption_entities || []).some((e) => e.type === "url" || e.type === "text_link") || /t\.me\/|https?:\/\//i.test(text);
+  if (isVault && hasLink && !m.sender_chat) {
+    const row = await db.first(env, "SELECT in_group_since FROM users WHERE id = ?", m.from.id);
+    if (row?.in_group_since && now() - row.in_group_since < 86400 && !(await isAdmin(env, c, m.from.id))) {
+      await api(env, "deleteMessage", { chat_id: m.chat.id, message_id: m.message_id });
+    }
+  }
+}
+
+/* ---------- Payments (Telegram Stars) ---------- */
+
+async function preCheckout(q, env) {
+  const [kind, tier] = (q.invoice_payload || "").split(":");
+  const ok = kind === "sub" && TIERS[tier] && q.currency === "XTR" && q.total_amount === TIERS[tier].stars;
+  return api(env, "answerPreCheckoutQuery", { pre_checkout_query_id: q.id, ok: !!ok, ...(ok ? {} : { error_message: "This invoice is out of date. Please open the bot and try again." }) });
+}
+
+async function onPayment(m, env, c) {
+  const p = m.successful_payment;
+  const [, tierKey] = (p.invoice_payload || "").split(":");
+  const tier = TIERS[tierKey];
+  if (!tier) return;
+  const u = m.from;
+  await touchUser(env, u);
+  const fresh = await db.run(env, "INSERT OR IGNORE INTO payments (charge_id, user_id, tier, amount, recurring, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    p.telegram_payment_charge_id, u.id, tierKey, p.total_amount, p.is_recurring ? 1 : 0, now());
+  if (!fresh.meta.changes) return; // already handled
+  const until = p.subscription_expiration_date || now() + SUB_PERIOD;
+  await db.run(env, "UPDATE users SET tier = ?, sub_until = ? WHERE id = ?", tierKey, until, u.id);
+
+  const renewal = p.is_recurring && !p.is_first_recurring;
+  if (renewal) {
+    return api(env, "sendMessage", { chat_id: u.id, parse_mode: "HTML", text: `Your <b>${tier.name}</b> membership renewed. Thank you for staying in the orbit. ♛` });
+  }
+
+  // Single-use invite links that expire in a day, so they cannot be passed around.
+  const chats = [c.membersChat, tierKey === "council" ? c.councilChat : ""].filter(Boolean);
+  const buttons = [];
+  for (const [i, chat] of chats.entries()) {
+    const link = await api(env, "createChatInviteLink", { chat_id: chat, name: `${tier.name} ${u.id}`.slice(0, 32), member_limit: 1, expire_date: now() + 86400 });
+    if (link) buttons.push([url(i === 0 ? "🔓 Enter the members group" : "♛ Enter the Council", link.invite_link)]);
+  }
+  await api(env, "sendMessage", {
+    chat_id: u.id, parse_mode: "HTML",
+    text: `<b>Welcome to ${tier.name}, ${esc(u.first_name || "Titan")}!</b> ♛\n\nYou are in. Paid through ${new Date(until * 1000).toUTCString().slice(0, 16)}, renewing monthly.\n\n${buttons.length ? "Your private links are below. They work once and expire in 24 hours." : "Your access is being set up. The team will send your private link here shortly."}\n\nManage or cancel any time in Telegram Settings › My Stars.`,
+    reply_markup: kb(...buttons, [cb("🤝 Invite a friend", "m:invite")]),
+  });
+
+  const row = await db.first(env, "SELECT referred_by FROM users WHERE id = ?", u.id);
+  if (row?.referred_by) {
+    await api(env, "sendMessage", { chat_id: row.referred_by, parse_mode: "HTML", text: `🎉 Someone you invited just joined <b>${tier.name}</b>. Thank you for growing the orbit! Tap /invite to see your stats.` });
+  }
+  for (const id of await adminIds(env, c)) {
+    await api(env, "sendMessage", { chat_id: id, parse_mode: "HTML", text: `★ New <b>${tier.name}</b> member: ${mention(u)} (★${p.total_amount})${buttons.length ? "" : "\nNo MEMBERS_CHAT_ID set, so send their access by hand."}` });
+  }
+}
+
