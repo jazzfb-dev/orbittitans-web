@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/assets/brand/logo-stacked.svg" width="260" alt="OrbitTitans" />
+<img src="brand/logo-stacked.svg" width="260" alt="OrbitTitans" />
 
 **Intelligence for the next orbit.**
 Premium Web3 intelligence, education and community on Telegram, paid with Telegram Stars.
@@ -24,7 +24,7 @@ The marketing website for OrbitTitans, built to deploy on **Cloudflare Workers w
 
 | | |
 |---|---|
-| <img src="public/assets/brand/logo-horizontal.svg" width="300" alt="Horizontal logo" /> | <img src="public/assets/brand/app-icon.svg" width="96" alt="App icon" /> |
+| <img src="brand/logo-horizontal.svg" width="300" alt="Horizontal logo" /> | <img src="brand/app-icon.svg" width="96" alt="App icon" /> |
 
 | Colour | Hex | Use |
 |---|---|---|
@@ -37,7 +37,7 @@ The marketing website for OrbitTitans, built to deploy on **Cloudflare Workers w
 
 Type: **Unbounded** for display, **Inter Tight** for body, **JetBrains Mono** for labels.
 
-All logo files live in `public/assets/brand/`:
+The full logo kit lives in `brand/`. The site itself only ships the few files it uses, in `public/assets/brand/`.
 
 | File | Use |
 |---|---|
@@ -46,9 +46,8 @@ All logo files live in `public/assets/brand/`:
 | `logo-stacked.svg` / `@2x.png` | Square spaces, banners, merch |
 | `logo-mark.svg` / `logo-mark-512.png` | Crown on its own |
 | `logo-mark-white.svg`, `logo-mark-black.svg` | One-colour versions |
-| `app-icon.svg`, `icon-192.png`, `icon-512.png` | App and Mini App icons |
+| `app-icon.svg`, `icon-512.png` | App and Mini App icons |
 | `telegram-avatar.png` | Bot, channel and group profile photo (640×640, safe for Telegram's circle crop) |
-| `favicon-32.png`, `apple-touch-icon.png` | Browser icons |
 
 The wordmarks are outlined paths, so they render the same everywhere without fonts. `design/build_logos.py` regenerates them.
 
@@ -63,9 +62,10 @@ public/            Static site served by Workers Static Assets
   privacy.html     Privacy template (have it reviewed)
   404.html         Not-found page
   _headers         Security and cache headers
-  assets/brand/    Crown logos, icons and Telegram avatar
-  assets/og.png    Social share image
+  assets/brand/    Logo and icons used by the site
+  assets/og.jpg    Social share image
 src/worker.js      Worker for /api/* (health check today, bot webhooks later)
+brand/             Full logo kit, Telegram avatar and PNG exports
 design/            Share image source and logo generator
 wrangler.jsonc     Cloudflare config
 ```
@@ -93,22 +93,16 @@ Tier prices live in `public/index.html` under `#memberships` (Scout ★250, Pro 
 
 ## Deploy to Cloudflare
 
-**From your machine**
+The site runs on the Cloudflare Worker `orbittitans-web`, connected to this repo with **Workers Builds**. Every push to `main` builds and deploys automatically with `npx wrangler deploy`. Build logs are in the Cloudflare dashboard under *Workers & Pages → orbittitans-web → Deployments*.
+
+To deploy by hand from your machine:
 
 ```bash
 npx wrangler login
 npm run deploy
 ```
 
-Then add your domain under *Workers & Pages → orbittitans-web → Settings → Domains & Routes*.
-
-**Automatically from GitHub**
-
-1. Create a Cloudflare API token with the *Edit Cloudflare Workers* template.
-2. In this repo's *Settings → Secrets and variables → Actions*, add secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and a variable `CLOUDFLARE_DEPLOY` set to `true`.
-3. Every push to `main` now deploys through `.github/workflows/deploy.yml`.
-
-Or connect the repo in the Cloudflare dashboard with *Workers Builds*, which needs no secrets here.
+Add a custom domain under *Workers & Pages → orbittitans-web → Settings → Domains & Routes*.
 
 ## Roadmap
 

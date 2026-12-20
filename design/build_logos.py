@@ -16,7 +16,7 @@ def text_path(font_file, text, size, tracking=0.0):
     cap = f['OS/2'].sCapHeight * s
     return pen.getCommands(), x, cap
 
-OUT = sys.argv[1]
+OUT = sys.argv[1]  # e.g. brand/ (copy logo-horizontal, logo-mark, app-icon into public/assets/brand/)
 LIME = '<linearGradient id="lime" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E6FF80"/><stop offset=".55" stop-color="#A3E635"/><stop offset="1" stop-color="#5E9E0C"/></linearGradient>'
 def crown(fill="url(#lime)", gem="#0B0C0B", band=None):
     band = band or fill
