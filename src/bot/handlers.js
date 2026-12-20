@@ -131,12 +131,14 @@ Send me any text to draft a channel post.
 /launch  set chat descriptions and pin welcome posts
 /reply <i>id text</i>  answer a support message
 /refund <i>id</i>  refund and cancel a membership
-/setmembers  (in a private group) make it the members group` : "";
+/setmembers  (in a private group) make it the members group
+<b>Premium:</b> /note /brief /event /questions /cancelevent /requests /answer /adddeal /enddeal` : "";
   return {
     caption: `<b>How can I help?</b>
 
 /start  main menu
 /hub  members hub: academy, research, events, tools
+/academy · /events · /prices · /alerts · /request
 /invite  your personal invite link
 /subscription  your membership
 /support <i>message</i>  talk to the team
@@ -169,6 +171,7 @@ async function onPrivate(m, env, c) {
     }
     if (p.startsWith("tier_") && TIERS[p.slice(5)]) return sendMenu(env, c, m.chat.id, await tierView(env, c, u, p.slice(5)), "members");
     if (p === "invite") return sendMenu(env, c, m.chat.id, await inviteView(env, c, u), "invite");
+    if (/^note_\d+$/.test(p) && (await premiumCommand(env, c, m, "/research", p.slice(5)))) return;
     if (p === "support") return api(env, "sendMessage", { chat_id: m.chat.id, text: "Write /support followed by your question, and the team will reply right here. 💬" });
     return sendMenu(env, c, m.chat.id, { caption: startCaption(u), reply_markup: startKeyboard(c) });
   }
