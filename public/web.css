@@ -34,3 +34,94 @@ form.tool textarea { flex: 1 1 100%; min-height: 90px; }
 .search-row { margin: 18px 0; }
 .search-row input { width: 100%; background: var(--black-800); color: var(--text); border: 1px solid var(--line-strong); border-radius: 12px; padding: 12px 14px; font: inherit; min-height: 48px; }
 @media (max-width: 720px) { .web-nav { display: none; } .web-main { padding-top: 92px; } }
+
+/* ---------- The Orbit (community forum) ---------- */
+.lede { font-size: 1.08rem; color: var(--text-dim); max-width: 640px; margin: 0 0 18px; }
+.web-main .eyebrow a { color: var(--lime-300); }
+.orb-me { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 14px 0; }
+.orb-me .muted { font-size: 14px; }
+.orb-tier { margin-left: 6px; font-size: 11px; padding: 1px 8px; vertical-align: 2px; }
+.orb-rules summary { cursor: pointer; color: var(--text-dim); }
+.orb-rules ul { margin: 12px 0 0; padding-left: 20px; }
+.orb-rules a, .orb-md a, .orb-row a.orb-row__title:hover { color: var(--lime-300); }
+.orb-spaces { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.orb-space { display: grid; grid-template-columns: 40px 1fr; gap: 4px 12px; margin: 0; transition: border-color .25s, transform .25s; }
+.orb-space:hover { border-color: rgba(198, 255, 61, .45); transform: translateY(-2px); }
+.orb-space__icon { grid-row: span 2; font-size: 22px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: var(--black-700); }
+.orb-space__text { display: flex; flex-direction: column; gap: 2px; font-size: 15px; }
+.orb-space__text .muted { font-size: 14px; line-height: 1.4; }
+.orb-space__meta { grid-column: 2; font-size: 13px; }
+.orb-space--locked { opacity: .72; }
+.orb-list { list-style: none; padding: 0; margin: 10px 0; border-top: 1px solid var(--line); }
+.orb-row { display: flex; flex-direction: column; gap: 3px; padding: 14px 4px; border-bottom: 1px solid var(--line); }
+.orb-row__title { font-weight: 600; color: var(--text); font-size: 16px; }
+.orb-row__meta { font-size: 13px; }
+.orb-solved { color: var(--lime-500); }
+.orb-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0; }
+.orb-tag { font-family: var(--font-mono); font-size: 12px; color: var(--lime-300); background: rgba(163, 230, 53, .08); border-radius: 999px; padding: 1px 8px; }
+.orb-title { font-size: clamp(24px, 5vw, 36px) !important; line-height: 1.15; }
+.orb-post { scroll-margin-top: 110px; }
+.orb-post--best { border-color: rgba(163, 230, 53, .55); box-shadow: 0 0 0 1px rgba(163, 230, 53, .18) inset; }
+.orb-post--hidden { padding: 12px 18px; }
+.orb-post__head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; margin-bottom: 8px; }
+.orb-author { font-weight: 600; color: var(--text); }
+.orb-md { color: var(--text); overflow-wrap: anywhere; }
+.orb-md p, .orb-md ul, .orb-md ol, .orb-md blockquote, .orb-md pre { margin: 0 0 10px; color: var(--text); }
+.orb-md li { color: var(--text); }
+.orb-md blockquote { border-left: 3px solid var(--lime-700); padding-left: 12px; color: var(--text-dim); }
+.orb-md code { font-family: var(--font-mono); font-size: .9em; background: var(--black-700); padding: 1px 5px; border-radius: 6px; }
+.orb-md pre { background: var(--black-950); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow-x: auto; }
+.orb-md pre code { background: none; padding: 0; }
+.orb-img { max-height: 460px; width: auto; border-radius: 10px; border: 1px solid var(--line); margin: 6px 0 10px; }
+.orb-react { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.orb-react__btn { font: inherit; font-size: 14px; color: var(--text-dim); background: var(--black-700); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; min-height: 34px; min-width: 44px; cursor: pointer; transition: border-color .2s, background .2s, transform .15s; }
+.orb-react__btn:hover:not(:disabled) { border-color: rgba(198, 255, 61, .5); }
+.orb-react__btn:active:not(:disabled) { transform: scale(.94); }
+.orb-react__btn.is-on { color: var(--lime-300); border-color: rgba(163, 230, 53, .6); background: rgba(163, 230, 53, .1); }
+.orb-react__btn:disabled { cursor: default; opacity: .8; }
+.orb-actions { margin-top: 10px; font-size: 13px; color: var(--text-faint); }
+.orb-teambar { margin: 0 0 12px; }
+.orb-link { font: inherit; color: var(--text-dim); background: none; border: 0; padding: 4px 2px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+.orb-link:hover { color: var(--lime-300); }
+.orb-form { display: flex; flex-direction: column; gap: 12px; }
+.orb-form label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--text-dim); }
+.orb-form input:not([type="file"]):not([type="radio"]), .orb-form textarea, .orb-chat__form input {
+  font: inherit; color: var(--text); background: var(--black-900); border: 1px solid var(--line-strong); border-radius: 12px; padding: 10px 12px; min-height: 44px; width: 100%;
+}
+.orb-form textarea { resize: vertical; min-height: 110px; }
+.orb-form input:focus, .orb-form textarea:focus, .orb-chat__form input:focus { outline: none; border-color: rgba(198, 255, 61, .6); }
+.orb-form button[type="submit"] { align-self: flex-start; }
+.orb-form__msg:empty { display: none; }
+.orb-form__msg { font-size: 14px; color: #fbbf24; }
+.orb-form__msg.is-ok { color: var(--lime-300); }
+.orb-compose > summary { list-style: none; display: inline-flex; }
+.orb-compose > summary::-webkit-details-marker { display: none; }
+.orb-compose[open] > summary { margin-bottom: 14px; }
+.orb-chat__head { display: flex; align-items: center; gap: 10px; }
+.orb-chat__head button { margin-left: auto; }
+.orb-chat__log { list-style: none; margin: 12px 0; padding: 0; max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; overscroll-behavior: contain; }
+.orb-chat__log li { font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.orb-chat__log .who { font-weight: 600; margin-right: 6px; color: var(--text); }
+.orb-chat__log .when { font-size: 12px; color: var(--text-faint); margin-left: 6px; }
+.orb-chat__log .sys { color: var(--text-faint); font-size: 13px; }
+.orb-chat__form { display: flex; gap: 8px; }
+.orb-chat__form input { flex: 1; }
+.orb-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.orb-stats .card { margin: 0; display: flex; flex-direction: column; }
+.orb-stats strong { font-family: var(--font-display); font-size: 24px; color: var(--lime-300); }
+.orb-pager { display: flex; justify-content: space-between; margin: 16px 0; }
+.orb-pager a, .orb-share a { color: var(--lime-300); }
+.orb-dialog { background: var(--black-800); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 22px; max-width: 420px; width: calc(100% - 40px); }
+.orb-dialog::backdrop { background: rgba(0, 0, 0, .6); backdrop-filter: blur(3px); }
+.orb-dialog h2 { font-size: 20px; margin: 0 0 6px; }
+.orb-radio { display: flex; gap: 10px; align-items: center; padding: 6px 0; }
+.orb-dialog__btns { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; }
+.orb-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--black-700); border: 1px solid var(--line-strong); color: var(--text); padding: 10px 16px; border-radius: 999px; font-size: 14px; z-index: 50; max-width: calc(100% - 32px); }
+@media (prefers-reduced-motion: reduce) { .orb-space, .orb-react__btn { transition: none; } }
+.orb-space__text .badge { align-self: flex-start; margin: 2px 0; }
+.orb-compose > summary { width: fit-content; }
+.orb-file input { font-size: 14px; color: var(--text-faint); }
+.orb-file input::file-selector-button { font: inherit; color: var(--text); background: var(--black-700); border: 1px solid var(--line-strong); border-radius: 999px; padding: 6px 14px; margin-right: 10px; cursor: pointer; }
+.orb-react__btn span[aria-hidden] { font-size: 15px; }
+.orb-react__btn[data-orb-react="crown"] span[aria-hidden] { color: var(--lime-300); }
+.orb-chat__log .who + span { margin-right: 4px; }

@@ -107,6 +107,19 @@ npm run deploy
 
 Add a custom domain under *Workers & Pages → orbittitans-web → Settings → Domains & Routes*.
 
+## The Orbit (community forum)
+
+`/orbit` is the community forum: spaces, threads, five reactions (♛ 🔥 💡 ✅ 🙏, no downvotes), best answers, profiles with a helpful score, search, and a live chat per space. Code is in `src/web/forum*.js` and `public/orbit.js`; tables are in `migrations/0010_forum.sql`.
+
+- **Sign-in** is Telegram only. Inside Telegram (`/orbit` in the bot) the Mini App signs people in automatically. On the website, "Log in with Telegram" appears once you set it up:
+  1. In @BotFather open the Mini App, pick the bot, then **Login Widget**. Add `https://orbittitans-web.jazzfb645.workers.dev` and `https://orbittitans-web.jazzfb645.workers.dev/orbit/auth/callback` as Allowed URLs.
+  2. Put the **Client ID** in `TG_CLIENT_ID` in `wrangler.jsonc`.
+  3. Add the **Client Secret** as a secret: `npx wrangler secret put TG_CLIENT_SECRET`.
+- **Safety:** wallet addresses, seed phrases, "DM me", presale/airdrop/claim links and fund "recovery" offers are blocked before posting. New free accounts can reply at once, and start threads, post links and add images after 24 hours. Three reports hide a post and send the admins Approve / Remove / Mute buttons in the bot.
+- **Live chat** runs on one Durable Object per space (WebSocket Hibernation, keeps the last 200 messages).
+- **No coin tipping**, no wallets and no payments in the forum, by design.
+- Apply the tables once: `npx wrangler d1 migrations apply orbittitans-bot --remote`.
+
 ## Roadmap
 
 - [x] Telegram bot: channel autoposting, Vault welcome, Stars subscriptions, referrals (see [docs/telegram.md](docs/telegram.md))
