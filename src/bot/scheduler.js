@@ -1,6 +1,7 @@
 // Publishing to the channel and the Vault, on schedule or on demand.
 import { adminIds, api, db, esc, GRACE, kb, now, t, url, TIERS } from "./core.js";
 import { removeFromPaidChats } from "./handlers.js";
+import { premiumHourly } from "./premium/index.js";
 import { buildIntro, buildPost, buildQuiz, buildRecap, buildSpark, buildVault, GROUP_SLOTS, londonTime, slotAt, SLOTS } from "./content.js";
 
 const CAPTION_MAX = 1024;
@@ -160,6 +161,11 @@ export async function runQuiz(env, c, d = new Date()) {
 // Called every hour. Runs whatever the UK-time timetable says for this hour.
 export async function runHour(env, c, d = new Date()) {
   const { slot } = slotAt(d);
+  const [core, premium] = await Promise.all([runCoreHour(env, c, d, slot), premiumHourly(env, c, d, slot)]);
+  return { ...core, premium };
+}
+
+async function runCoreHour(env, c, d, slot) {
   if (slot === "spark") return runSpark(env, c, d);
   if (slot === "quiz") return runQuiz(env, c, d);
   if (slot === "vault") return runGroup(env, c, d);

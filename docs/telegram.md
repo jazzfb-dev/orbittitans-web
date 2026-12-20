@@ -80,21 +80,44 @@ The D1 database `orbittitans-bot` already exists with its tables, and `wrangler.
 
 Check it: `/api/health` shows `"bot": true, "webhook_secret": true, "db": true`. Send `/preview` to the bot to see tomorrow's post.
 
+## Members hub (premium)
+
+Members open everything from **🏛 Members hub** in the bot (`/hub`). Every screen re-checks the member's tier, and locked rooms show 🔒 with an upgrade button.
+
+| Room | Tier | Members use | Admins use |
+|---|---|---|---|
+| 🎓 Titan Academy | Scout (Foundations), Pro (DeFi, Security) | `/academy`: 18 short lessons with a quiz each, progress, and a share card when a track is done | nothing to do |
+| 📊 Research desk | Pro | `/research`: archive of desk notes | `/note Title` then the body on the next lines. The members group gets a short teaser with a "Read the full note" button, and Pro+ members get a DM. `/brief text` queues Monday's 09:00 members briefing (otherwise an evergreen weekly framework posts). |
+| 🎙 Live events | AMA Scout, strategy Pro, roundtable Council | `/events`, RSVP button, `/ask id question` | `/event ama 2027-01-14 19:00 Title \| https://join-link` (UK time), `/questions id`, `/cancelevent id`. Reminders go out 24 hours and up to an hour before; the join link shows only to eligible members from an hour before. |
+| 🧰 Web3 Toolkit | Pro | `/prices`, `/watch btc eth`, `/unwatch btc`, `/alert btc above 100000`, `/alerts` | nothing to do. Alerts are checked hourly (CoinGecko) and fire once. |
+| ♛ Council desk | Council | `/request question` (up to 3 open), `/requests`, `/deals` | Requests arrive in your DMs with status buttons. `/answer id text`, `/requests` for all open ones, `/adddeal title \| details \| url \| code`, `/enddeal id`. |
+
+Roundtable announcements go to the Council chat when one is linked with `/setcouncil`, otherwise to the members group.
+
 ## Command menus
 
-`/api/telegram/setup` sets these automatically. If you prefer BotFather (`/setcommands`), paste:
+`/api/telegram/setup` sets these automatically. Re-open the setup link after each deploy that adds commands. If you prefer BotFather (`/setcommands`), paste:
 
 ```
 start - Main menu
 members - Memberships and prices
+hub - Members hub
+academy - Titan Academy lessons
+events - Live AMAs and sessions
+research - Research desk notes (Pro)
+prices - Watchlist prices (Pro)
+alerts - Your price alerts (Pro)
+request - Priority research request (Council)
 invite - Your personal invite link
 subscription - Your membership
 support - Talk to the team
+paysupport - Help with a payment
+terms - Terms and privacy
 rules - Community rules
 help - What I can do
 ```
 
-Group menu: `rules`, `links`, `invite`. Admin menu (admins only): the list above plus `schedule`, `preview`, `postnow`, `stats`, `launch`, `reply`, `whoami`.
+Group menu: `rules`, `links`, `invite`. Admin menu (admins only): the list above plus `schedule`, `preview`, `postnow`, `stats`, `launch`, `reply`, `refund`, `note`, `brief`, `event`, `questions`, `cancelevent`, `requests`, `answer`, `adddeal`, `enddeal`, `whoami`.
 
 ## Art
 
