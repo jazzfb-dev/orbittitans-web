@@ -1,17 +1,17 @@
 <div align="center">
 
-<img src="public/assets/brand/logo-stacked.svg" width="260" alt="ObritTitans" />
+<img src="public/assets/brand/logo-stacked.svg" width="260" alt="OrbitTitans" />
 
 **Intelligence for the next orbit.**
 Premium Web3 intelligence, education and community on Telegram, paid with Telegram Stars.
 
-<img src="docs/preview.jpg" alt="ObritTitans website preview" width="100%" />
+<img src="docs/preview.jpg" alt="OrbitTitans website preview" width="100%" />
 
 </div>
 
 ## What's here
 
-The marketing website for ObritTitans, built to deploy on **Cloudflare Workers with Static Assets**.
+The marketing website for OrbitTitans, built to deploy on **Cloudflare Workers with Static Assets**.
 
 - **Zero build step.** Hand-written HTML, CSS and JavaScript, no framework, about 40 KB before fonts.
 - **Brand system.** Black, graphite grey and lime green with a crown mark, set as CSS variables in `public/styles.css`.
@@ -100,7 +100,7 @@ npx wrangler login
 npm run deploy
 ```
 
-Then add your domain under *Workers & Pages → obrittitans-web → Settings → Domains & Routes*.
+Then add your domain under *Workers & Pages → orbittitans-web → Settings → Domains & Routes*.
 
 **Automatically from GitHub**
 

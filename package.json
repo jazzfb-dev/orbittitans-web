@@ -1,8 +1,8 @@
 {
-  "name": "obrittitans-web",
+  "name": "orbittitans-web",
   "version": "0.1.0",
   "private": true,
-  "description": "ObritTitans website on Cloudflare Workers",
+  "description": "OrbitTitans website on Cloudflare Workers",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",

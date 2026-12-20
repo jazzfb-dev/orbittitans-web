@@ -1,4 +1,4 @@
-// ObritTitans site behaviour. No dependencies.
+// OrbitTitans site behaviour. No dependencies.
 //
 // Edit SITE to point the buttons at your Telegram bot, channel and group.
 // Each tier button opens the bot with a start parameter, so the bot can

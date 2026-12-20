@@ -46,7 +46,7 @@ write("app-icon.svg", 512, 512,
   f'<g transform="translate(96 92) scale(5)">{crown()}</g>',
   LIME + '<radialGradient id="glow"><stop offset="0" stop-color="#A3E635" stop-opacity=".28"/><stop offset="1" stop-color="#A3E635" stop-opacity="0"/></radialGradient>')
 # 4. Horizontal lockup
-d1, w1, cap = text_path("/tmp/fonts/unb700.ttf", "OBRIT", 40, 0.06)
+d1, w1, cap = text_path("/tmp/fonts/unb700.ttf", "ORBIT", 40, 0.06)
 d2, w2, _ = text_path("/tmp/fonts/unb700.ttf", "TITANS", 40, 0.06)
 gap = 0.06*40
 mark = 64; pad = 22
@@ -56,7 +56,7 @@ for name, c1, l1, l2 in (("logo-horizontal.svg", "#F2F4EF", "#E6FF80", "#8BD41A"
     write(name, round(W,1), H, crown() + f'<g transform="translate({mark+pad} {ty:.2f})"><path d="{d1}" fill="{c1}"/><path transform="translate({w1+gap:.2f} 0)" d="{d2}" fill="url(#limeh)"/></g>',
       LIME + f'<linearGradient id="limeh" x1="0" y1="{-cap:.1f}" x2="0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="{l1}"/><stop offset="1" stop-color="{l2}"/></linearGradient>')
 # 5. Stacked lockup
-d3, w3, cap3 = text_path("/tmp/fonts/unb700.ttf", "OBRITTITANS", 30, 0.08)
+d3, w3, cap3 = text_path("/tmp/fonts/unb700.ttf", "ORBITTITANS", 30, 0.08)
 d4, w4, cap4 = text_path("/tmp/fonts/unb500.ttf", "WEB3 INTELLIGENCE", 11, 0.32)
 SW = max(w3, 160) + 40; SH = 200
 write("logo-stacked.svg", round(SW,1), SH,
