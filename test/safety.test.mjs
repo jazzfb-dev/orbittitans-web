@@ -425,3 +425,20 @@ test("low-data guard: grey with many unknowns is labelled, not cached", async ()
   const text = formatScan({ ...r, level: "grey" }, "https://x.dev");
   assert.match(text, /Not enough data — treat as unknown, not clean/);
 });
+
+test("honeypot detail does not credit GoPlus when GoPlus refused", async () => {
+  const h = harness();
+  mockUpstream(h, {
+    goplus: () => { throw new Error("403"); },
+    honeypot: () => ({
+      token: { name: "Example", symbol: "EX", totalHolders: 10 },
+      simulationSuccess: true, honeypotResult: { isHoneypot: true },
+      simulationResult: { buyTax: 0, sellTax: 0 },
+      contractCode: { openSource: true, isProxy: false },
+    }),
+  });
+  const r = await runScan(h.env, { chain: "ethereum", address: ADDR, ip: "1.2.3.4" });
+  assert.equal(r.level, "red");
+  assert.deepEqual(r.sources, ["Honeypot.is", "DexScreener"]);
+  assert.match(r.checks.find((c) => c.id === "honeypot").detail, /^Honeypot\.is sell simulation flags/);
+});
