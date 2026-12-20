@@ -1,6 +1,6 @@
 // The weekly rhythm and the evergreen content library.
 //
-// Channel (14:00 UTC daily)      Vault group (18:00 UTC)
+// Channel features (13:00 UK weekdays, 14:00 weekends)   Vault group (19:00 UK)
 //   Mon  Monday Orbit              Mon  Weekly goals thread
 //   Tue  Titan Academy             Fri  Wins & lessons thread
 //   Wed  Safety Check
