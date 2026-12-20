@@ -1,2 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /api/
+
+Sitemap: https://orbittitans-web.jazzfb645.workers.dev/sitemap.xml
