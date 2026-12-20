@@ -54,7 +54,7 @@ Every channel post carries **↗ Share** (links to the post itself), **💬 Disc
 - Referrals: `/invite` gives a personal link (`?start=ref_<code>`), a share button and live counts. The site's `?ref=CODE` already passes through.
 - `/subscription`, `/support <message>` (forwarded to admins, who answer with `/reply <id> <text>`), `/rules`, `/help`.
 
-**Admin tools** (shown only in admins' own chat with the bot): `/schedule`, `/preview [kind]`, `/postnow`, `/stats`, `/reply`.
+**Admin tools** (shown only in admins' own chat with the bot): `/schedule`, `/preview [kind]`, `/postnow`, `/stats`, `/reply`, `/launch`.
 
 ## Setup (about 10 minutes)
 
@@ -66,12 +66,14 @@ The D1 database `orbittitans-bot` already exists with its tables, and `wrangler.
 
    Or from a terminal: `npx wrangler secret put TELEGRAM_WEBHOOK_SECRET`.
 2. **Deploy.** Merge this PR. Workers Builds deploys it.
-3. **Make the bot an admin** in the channel (post, edit, delete messages) and in the Vault (delete messages, ban users, pin messages, invite users).
+3. **Make the bot an admin** in the channel (change info, post, edit, delete messages) and in the Vault (change info, delete messages, ban users, pin messages, invite users).
 4. **Group privacy off** so the anti-spam can see links: @BotFather → `/mybots` → ObritTitansBot → Bot Settings → Group Privacy → Turn off.
 5. **Run setup.** Open `https://orbittitans-web.jazzfb645.workers.dev/api/telegram/setup?key=<TELEGRAM_WEBHOOK_SECRET>`. It sets the webhook, every command menu, descriptions, the menu button and suggested admin rights, and returns `getWebhookInfo`. Safe to run again any time.
 6. **Claim admin.** Within an hour of step 5, send `/claim` to the bot. You become admin and get the admin command menu. (Or put your id from `/whoami` in `ADMIN_IDS` in `wrangler.jsonc`.)
 7. **Bot picture.** In @BotFather → Edit Bot → Edit Description Picture, upload `public/assets/tg/botintro.jpg` (640×360). The profile photo is `brand/telegram-avatar.png`.
 8. **Paid chats (when ready).** Create private groups for members and the Council, add the bot as admin, and put their ids in `MEMBERS_CHAT_ID` and `COUNCIL_CHAT_ID` in `wrangler.jsonc`. Until then, the bot tells new members that access is being set up and pings you.
+
+9. **Launch the chats.** Send `/launch` to the bot. It sets the channel and Vault descriptions, then posts and pins a welcome message in each with buttons. The bot needs **Change info** and **Pin messages** in both chats. `/launch again` repeats it.
 
 Check it: `/api/health` shows `"bot": true, "webhook_secret": true, "db": true`. Send `/preview` to the bot to see tomorrow's post.
 
@@ -89,7 +91,7 @@ rules - Community rules
 help - What I can do
 ```
 
-Group menu: `rules`, `links`, `invite`. Admin menu (admins only): the list above plus `schedule`, `preview`, `postnow`, `stats`, `reply`, `whoami`.
+Group menu: `rules`, `links`, `invite`. Admin menu (admins only): the list above plus `schedule`, `preview`, `postnow`, `stats`, `launch`, `reply`, `whoami`.
 
 ## Art
 

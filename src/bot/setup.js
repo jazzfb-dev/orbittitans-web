@@ -18,6 +18,7 @@ export const ADMIN_COMMANDS = [
   { command: "preview", description: "Admin: preview tomorrow's post" },
   { command: "postnow", description: "Admin: publish today's slot now" },
   { command: "stats", description: "Admin: members, Stars and referrals" },
+  { command: "launch", description: "Admin: set descriptions, pin welcomes" },
   { command: "reply", description: "Admin: answer a support message" },
   { command: "whoami", description: "Show your Telegram id" },
 ];
@@ -53,11 +54,11 @@ export async function setup(env, c, origin) {
   // Shown as the bot's menu button and suggested admin rights when it is added to chats.
   results.menuButton = await api(env, "setChatMenuButton", { menu_button: { type: "commands" } });
   results.groupRights = await api(env, "setMyDefaultAdministratorRights", {
-    rights: { is_anonymous: false, can_manage_chat: true, can_delete_messages: true, can_manage_video_chats: false, can_restrict_members: true, can_promote_members: false, can_change_info: false, can_invite_users: true, can_pin_messages: true, can_post_stories: false, can_edit_stories: false, can_delete_stories: false },
+    rights: { is_anonymous: false, can_manage_chat: true, can_delete_messages: true, can_manage_video_chats: false, can_restrict_members: true, can_promote_members: false, can_change_info: true, can_invite_users: true, can_pin_messages: true, can_post_stories: false, can_edit_stories: false, can_delete_stories: false },
   });
   results.channelRights = await api(env, "setMyDefaultAdministratorRights", {
     for_channels: true,
-    rights: { is_anonymous: false, can_manage_chat: true, can_delete_messages: true, can_manage_video_chats: false, can_restrict_members: false, can_promote_members: false, can_change_info: false, can_invite_users: true, can_post_messages: true, can_edit_messages: true, can_post_stories: false, can_edit_stories: false, can_delete_stories: false },
+    rights: { is_anonymous: false, can_manage_chat: true, can_delete_messages: true, can_manage_video_chats: false, can_restrict_members: false, can_promote_members: false, can_change_info: true, can_invite_users: true, can_post_messages: true, can_edit_messages: true, can_post_stories: false, can_edit_stories: false, can_delete_stories: false },
   });
   // Opens a one-hour window where the first person to send /claim becomes admin,
   // unless ADMIN_IDS is already set.

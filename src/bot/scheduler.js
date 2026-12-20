@@ -82,7 +82,9 @@ export async function channelPostFor(env, c, d = new Date(), { useDrafts = true 
     const since = now() - 6.5 * 86400;
     const posts = await db.all(env, "SELECT title, message_id FROM posts WHERE chat = ? AND message_id IS NOT NULL AND created_at > ? AND kind NOT IN ('recap', 'intro', 'spark', 'quiz') ORDER BY created_at", `@${c.channel}`, since);
     // Nothing to recap yet (first week): post the channel intro instead.
-    return { post: posts.length ? buildRecap(posts, c, d) : buildIntro(c) };
+    if (posts.length) return { post: buildRecap(posts, c, d) };
+    // Introduce the channel once; after that an empty week gets a lesson instead.
+    return { post: (await db.get(env, "intro_posted")) ? buildPost("academy", d) : buildIntro(c) };
   }
   if (useDrafts && slot.kind !== "pulse") {
     const draft = await db.first(env, "SELECT * FROM drafts WHERE status = 'queued' ORDER BY id LIMIT 1");
@@ -98,6 +100,7 @@ export async function runChannel(env, c, d = new Date(), { force = false } = {})
   if (!(await claimSlot(env, key, post.kind))) return { skipped: "already posted" };
   const msg = await sendPost(env, c, chat, post);
   await recordPost(env, key, post, chat, msg);
+  if (msg && post.kind === "intro") await db.set(env, "intro_posted", now());
   if (msg && draft) await db.run(env, "UPDATE drafts SET status = 'posted', posted_at = ? WHERE id = ?", now(), draft.id);
   return { ok: !!msg, kind: post.kind, message_id: msg?.message_id };
 }

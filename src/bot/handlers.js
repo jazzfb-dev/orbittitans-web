@@ -3,6 +3,7 @@ import { adminIds, api, cb, db, esc, isAdmin, kb, mention, now, refCode, refId, 
 import { buildPost, buildQuiz, buildSpark, buildVault, SLOTS } from "./content.js";
 import { channelPostFor, publishDraftNow, runChannel, sendPost } from "./scheduler.js";
 import { setAdminCommands } from "./setup.js";
+import { launch } from "./launch.js";
 
 const ARTS = ["announce", "monday", "research", "academy", "safety", "live", "invite", "members"];
 const RULES_SHORT = "Vault rules: 1) Be kind. 2) No spam, shilling or paid promos. 3) No DMs selling anything. 4) Admins never DM first. 5) Education only, not financial advice.";
@@ -101,6 +102,7 @@ Send me any text to draft a channel post.
 /preview  see tomorrow's feature here first
 /postnow  publish today's feature now
 /stats  members, payments and referrals
+/launch  set chat descriptions and pin welcome posts
 /reply <i>id text</i>  answer a support message` : "";
   return {
     caption: `<b>How can I help?</b>
@@ -156,6 +158,10 @@ async function onPrivate(m, env, c) {
       return api(env, "sendMessage", { chat_id: m.chat.id, text: r.ok ? `Posted ${r.kind} to the channel. ✓` : "That did not post. Check the bot is an admin in the channel." });
     }
     if (command === "/stats") return stats(env, m.chat.id);
+    if (command === "/launch") {
+      const report = await launch(env, c, arg === "again");
+      return api(env, "sendMessage", { chat_id: m.chat.id, text: report, parse_mode: "HTML", link_preview_options: { is_disabled: true } });
+    }
     if (command === "/reply") {
       const [id, ...words] = rest;
       if (!Number(id) || !words.length) return api(env, "sendMessage", { chat_id: m.chat.id, text: "Use: /reply <user id> <message>" });
