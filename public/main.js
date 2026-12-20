@@ -88,3 +88,29 @@ document.querySelectorAll(".marquee__track").forEach((track) => {
     track.appendChild(clone);
   });
 });
+
+// Mobile menu.
+const toggle = document.querySelector("[data-nav-toggle]");
+if (toggle && nav) {
+  const setOpen = (open) => {
+    nav.classList.toggle("is-open", open);
+    toggle.setAttribute("aria-expanded", String(open));
+  };
+  toggle.addEventListener("click", () => setOpen(!nav.classList.contains("is-open")));
+  nav.querySelectorAll(".nav__links a").forEach((a) => a.addEventListener("click", () => setOpen(false)));
+  document.addEventListener("keydown", (e) => e.key === "Escape" && setOpen(false));
+}
+
+// Copy link, keeping the visitor's referral code so friends are credited.
+document.querySelectorAll("[data-copy-link]").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const url = `${location.origin}/${safeRef ? `?ref=${safeRef}` : ""}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      btn.textContent = "Link copied";
+    } catch {
+      btn.textContent = url;
+    }
+    setTimeout(() => (btn.textContent = "Copy link"), 2400);
+  });
+});

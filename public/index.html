@@ -4,7 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>OrbitTitans · Web3 intelligence, education and community</title>
-  <meta name="description" content="OrbitTitans is a premium Web3 intelligence, education and community club on Telegram. Research, an academy, on-chain tools and a private council, paid simply with Telegram Stars." />
+  <meta name="description" content="OrbitTitans is a Web3 research, education and community club on Telegram. Free daily posts in the channel, a friendly Vault group, and memberships paid with Telegram Stars." />
+  <link rel="canonical" href="https://orbittitans-web.jazzfb645.workers.dev/" />
   <meta name="theme-color" content="#0a0b0a" />
   <meta name="color-scheme" content="dark" />
   <link rel="icon" href="/assets/brand/app-icon.svg" type="image/svg+xml" />
@@ -13,10 +14,19 @@
   <link rel="manifest" href="/site.webmanifest" />
 
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="OrbitTitans" />
+  <meta property="og:url" content="https://orbittitans-web.jazzfb645.workers.dev/" />
   <meta property="og:title" content="OrbitTitans · Intelligence for the next orbit" />
-  <meta property="og:description" content="Premium Web3 research, education and a private community on Telegram, powered by Telegram Stars." />
-  <meta property="og:image" content="/assets/og.jpg" />
+  <meta property="og:description" content="Web3 research, education and a friendly community on Telegram. Free daily posts, memberships in Telegram Stars." />
+  <meta property="og:image" content="https://orbittitans-web.jazzfb645.workers.dev/assets/og.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="OrbitTitans crown logo with the line Intelligence for the next orbit" />
   <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="OrbitTitans · Intelligence for the next orbit" />
+  <meta name="twitter:description" content="Web3 research, education and a friendly community on Telegram." />
+  <meta name="twitter:image" content="https://orbittitans-web.jazzfb645.workers.dev/assets/og.jpg" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"OrbitTitans","url":"https://orbittitans-web.jazzfb645.workers.dev/","logo":"https://orbittitans-web.jazzfb645.workers.dev/assets/brand/icon-192.png","sameAs":["https://t.me/OrbitTitans_Intel","https://t.me/OrbitVault_web","https://t.me/ObritTitansBot"]}</script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -38,14 +48,18 @@
     <a class="brand" href="#top" aria-label="OrbitTitans home">
       <img class="brand__logo" src="/assets/brand/logo-horizontal.svg" alt="OrbitTitans" width="182" height="26" />
     </a>
-    <nav class="nav__links" aria-label="Primary">
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="primary-nav" data-nav-toggle>
+      <span class="sr-only">Menu</span><span class="nav__bars" aria-hidden="true"></span>
+    </button>
+    <nav class="nav__links" id="primary-nav" aria-label="Primary">
       <a href="#pillars">Platform</a>
+      <a href="#free">Free channel</a>
       <a href="#how">How it works</a>
       <a href="#memberships">Memberships</a>
       <a href="#referrals">Referrals</a>
       <a href="#faq">FAQ</a>
     </nav>
-    <a class="btn btn--ghost btn--sm" data-tg="bot" href="#">Open the bot</a>
+    <a class="btn btn--ghost btn--sm" data-tg="bot" href="https://t.me/ObritTitansBot" target="_blank" rel="noopener">Open the bot</a>
   </header>
 
   <main id="main">
@@ -57,11 +71,11 @@
           Intelligence<br />for the <em class="lime-text">next orbit.</em>
         </h1>
         <p class="hero__lede reveal">
-          OrbitTitans is a private Web3 intelligence club. Deep research, a structured crypto academy,
-          on-chain tools and a council of serious builders, all inside Telegram. Join in two taps with Telegram Stars.
+          OrbitTitans is a friendly Web3 intelligence club. Research notes, a structured crypto academy
+          and a council of serious builders, all inside Telegram. Start free in the channel, then join with Telegram Stars.
         </p>
         <div class="hero__cta reveal">
-          <a class="btn btn--lime" data-tg="bot" href="#">
+          <a class="btn btn--lime" data-tg="bot" href="https://t.me/ObritTitansBot" target="_blank" rel="noopener">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.2-8.3c.4-.4-.1-.6-.6-.2L6.1 13 1.2 11.5c-1-.3-1.1-1 .2-1.5L20.5 2.7c.9-.3 1.7.2 1.4 1.6Z"/></svg>
             Join on Telegram
           </a>
@@ -70,7 +84,7 @@
         <dl class="hero__stats reveal">
           <div><dt>Tiers</dt><dd>3</dd></div>
           <div><dt>From</dt><dd><span class="star">★</span>250<small>/mo</small></dd></div>
-          <div><dt>Checkout</dt><dd>2 taps</dd></div>
+          <div><dt>Free posts</dt><dd>4 a day</dd></div>
         </dl>
       </div>
 
@@ -83,8 +97,8 @@
           <div class="orbit__band"></div>
           <img class="orbit__crown" src="/assets/brand/logo-mark.svg" alt="" />
         </div>
-        <div class="orbit__chip orbit__chip--a"><span class="mono">RESEARCH</span> Weekly deep dives</div>
-        <div class="orbit__chip orbit__chip--b"><span class="mono">TON</span> Wallet connect</div>
+        <div class="orbit__chip orbit__chip--a"><span class="mono">RESEARCH</span> Desk notes</div>
+        <div class="orbit__chip orbit__chip--b"><span class="mono">DAILY</span> Free posts</div>
         <div class="orbit__chip orbit__chip--c"><span class="mono">★ STARS</span> Instant access</div>
       </div>
     </section>
@@ -107,9 +121,9 @@
 
       <div class="bento">
         <article class="card card--xl reveal">
-          <div class="card__icon">◈</div>
+          <div class="card__icon" aria-hidden="true">◈</div>
           <h3>Titan Research</h3>
-          <p>Weekly deep dives on narratives, protocols and market structure. Clear theses, named risks, no shilling.</p>
+          <p>Notes on narratives, protocols and market structure from the research desk. Clear theses, named risks, no shilling.</p>
           <div class="card__visual card__visual--chart" aria-hidden="true">
             <svg viewBox="0 0 400 120" preserveAspectRatio="none">
               <defs>
@@ -124,25 +138,45 @@
         </article>
 
         <article class="card reveal">
-          <div class="card__icon">◎</div>
+          <div class="card__icon" aria-hidden="true">◎</div>
           <h3>Titan Academy</h3>
           <p>Structured tracks from wallet basics to DeFi strategy and smart-contract safety.</p>
           <ul class="tags"><li>Foundations</li><li>DeFi</li><li>Security</li></ul>
         </article>
 
         <article class="card reveal">
-          <div class="card__icon">⌬</div>
+          <div class="card__icon" aria-hidden="true">⌬</div>
           <h3>Web3 Toolkit</h3>
-          <p>Dashboards, watchlists and alerts inside a Telegram Mini App. Connect a TON wallet when you want to.</p>
+          <p>Watchlists, alerts and a TON wallet connection inside a Telegram Mini App. In development, with early access for Pro members.</p>
+          <ul class="tags"><li>Coming soon</li></ul>
         </article>
 
         <article class="card card--wide card--steel reveal">
-          <div class="card__icon">♛</div>
+          <div class="card__icon" aria-hidden="true">♛</div>
           <h3>The Council</h3>
-          <p>A capped inner circle with live sessions, founder AMAs and direct access to the research desk.</p>
+          <p>A small inner circle with live sessions, founder roundtables and direct access to the research desk.</p>
           <div class="avatars" aria-hidden="true"><span></span><span></span><span></span><span></span><span>+</span></div>
         </article>
       </div>
+    </section>
+
+    <!-- FREE CHANNEL -->
+    <section class="section" id="free">
+      <header class="section__head reveal">
+        <p class="eyebrow">Free in the channel</p>
+        <h2>Something useful, <span class="muted">every day.</span></h2>
+        <p class="section__sub">Short, friendly posts in <a class="inline-link" data-tg="channel" href="https://t.me/OrbitTitans_Intel" target="_blank" rel="noopener">@OrbitTitans_Intel</a>, timed for UK and US mornings, lunch and evenings.</p>
+      </header>
+      <div class="rhythm reveal">
+        <div class="rhythm__day"><span class="mono">MON</span><b>Monday Orbit</b><span>One focus for the week</span></div>
+        <div class="rhythm__day"><span class="mono">TUE</span><b>Titan Academy</b><span>A 2-minute lesson</span></div>
+        <div class="rhythm__day"><span class="mono">WED</span><b>Safety Check</b><span>One habit that stops scams</span></div>
+        <div class="rhythm__day"><span class="mono">THU</span><b>Research Desk</b><span>How the desk thinks</span></div>
+        <div class="rhythm__day"><span class="mono">FRI</span><b>Community Pulse</b><span>Vote and share your wins</span></div>
+        <div class="rhythm__day"><span class="mono">SAT</span><b>Titan Terms</b><span>Web3 words, decoded</span></div>
+        <div class="rhythm__day"><span class="mono">SUN</span><b>Orbit Recap</b><span>The week in one post</span></div>
+      </div>
+      <p class="fineprint reveal">Plus a daily tip, a quiz you can challenge friends with, and an evening chat prompt in the Vault group.</p>
     </section>
 
     <!-- HOW IT WORKS -->
@@ -160,12 +194,12 @@
         <li class="step reveal">
           <span class="step__num mono">02</span>
           <h3>Pay with Stars</h3>
-          <p>Checkout runs on Telegram's own payment sheet. Subscriptions renew monthly and you can cancel any time.</p>
+          <p>Checkout runs on Telegram's own payment sheet. Memberships renew every 30 days and you can cancel any time.</p>
         </li>
         <li class="step reveal">
           <span class="step__num mono">03</span>
           <h3>Instant access</h3>
-          <p>The bot sends your private invite link straight away and manages renewals automatically.</p>
+          <p>The bot sends your private invite link straight away, then handles renewals for you.</p>
         </li>
       </ol>
     </section>
@@ -175,7 +209,7 @@
       <header class="section__head reveal">
         <p class="eyebrow">Memberships</p>
         <h2>Choose your orbit.</h2>
-        <p class="section__sub">Prices in Telegram Stars, billed monthly inside Telegram.</p>
+        <p class="section__sub">Prices in Telegram Stars. Each membership runs for 30 days and renews inside Telegram.</p>
       </header>
 
       <div class="tiers">
@@ -184,12 +218,12 @@
           <p class="tier__price"><span class="star">★</span>250<small>/month</small></p>
           <p class="tier__blurb">For curious newcomers building a solid base.</p>
           <ul class="tier__list">
-            <li>Private community group</li>
+            <li>Private members group</li>
             <li>Weekly market briefing</li>
-            <li>Academy: Foundations track</li>
+            <li>Academy Foundations lessons</li>
             <li>Community AMAs</li>
           </ul>
-          <a class="btn btn--ghost btn--block" data-tg="scout" href="#">Start as Scout</a>
+          <a class="btn btn--ghost btn--block" data-tg="scout" href="https://t.me/ObritTitansBot?start=tier_scout" target="_blank" rel="noopener">Start as Scout</a>
         </article>
 
         <article class="tier tier--featured reveal">
@@ -199,18 +233,18 @@
           <p class="tier__blurb">For active participants who want the full research desk.</p>
           <ul class="tier__list">
             <li>Everything in Scout</li>
-            <li>Full Titan Research archive</li>
-            <li>All Academy tracks</li>
-            <li>Web3 Toolkit Mini App and alerts</li>
+            <li>Research desk notes for members</li>
+            <li>Every Academy lesson</li>
             <li>Monthly live strategy session</li>
+            <li>Early access to the Web3 Toolkit when it launches</li>
           </ul>
-          <a class="btn btn--lime btn--block" data-tg="pro" href="#">Go Pro</a>
+          <a class="btn btn--lime btn--block" data-tg="pro" href="https://t.me/ObritTitansBot?start=tier_pro" target="_blank" rel="noopener">Go Pro</a>
         </article>
 
         <article class="tier tier--council reveal">
           <h3 class="tier__name">Council</h3>
           <p class="tier__price"><span class="star">★</span>2,500<small>/month</small></p>
-          <p class="tier__blurb">For builders, funds and operators. Seats are capped.</p>
+          <p class="tier__blurb">For builders, funds and operators.</p>
           <ul class="tier__list">
             <li>Everything in Pro</li>
             <li>Private Council chat</li>
@@ -218,32 +252,33 @@
             <li>Priority research requests</li>
             <li>Early access to partner deals</li>
           </ul>
-          <a class="btn btn--steel btn--block" data-tg="council" href="#">Apply for Council</a>
+          <a class="btn btn--steel btn--block" data-tg="council" href="https://t.me/ObritTitansBot?start=tier_council" target="_blank" rel="noopener">Join the Council</a>
         </article>
       </div>
-      <p class="fineprint reveal">Telegram Stars are bought inside Telegram. Digital goods sold in the bot are paid only in Stars, in line with Telegram's payment rules.</p>
+      <p class="fineprint reveal">Stars are bought inside Telegram. Memberships are paid only in Stars, in line with Telegram's payment rules. By joining you agree to our <a class="inline-link" href="/terms.html">Terms</a>.</p>
     </section>
 
     <!-- REFERRALS + TON -->
     <section class="section split" id="referrals">
       <article class="panel reveal">
         <p class="eyebrow">Referral programme</p>
-        <h2>Bring a Titan.<br /><span class="lime-text">Earn in Stars.</span></h2>
-        <p>Every member gets a personal invite link. When someone you invite subscribes, you earn a share of their membership, tracked automatically by the bot.</p>
+        <h2>Bring a Titan.<br /><span class="lime-text">Grow the orbit.</span></h2>
+        <p>Everyone gets a personal invite link from the bot with <span class="mono">/invite</span>, free members included. Share it anywhere and watch your count grow.</p>
         <ul class="checks">
-          <li>Personal link and live dashboard in the bot</li>
-          <li>Rewards for every renewal, not just the first month</li>
-          <li>Partner programme for creators and communities</li>
+          <li>Your own link and a one-tap share button</li>
+          <li>Live invite counts in the bot</li>
+          <li>Rewards for inviters, with details in the bot</li>
         </ul>
+        <p class="panel__note">Creator or community? Talk to us about partnerships with <span class="mono">/support</span>.</p>
       </article>
       <article class="panel panel--ton reveal">
         <p class="eyebrow">TON wallet</p>
         <h2>Your keys.<br /><span class="steel-text">Your orbit.</span></h2>
-        <p>Link a TON wallet through TON Connect to unlock on-chain features such as holder badges and portfolio views. Non-custodial: we never hold your funds or keys.</p>
+        <p>TON Connect is coming to the Web3 Toolkit, for holder badges and portfolio views. It will be optional and non-custodial: we will never ask for your seed phrase or hold your funds.</p>
         <div class="wallet" aria-hidden="true">
           <span class="wallet__dot"></span>
-          <span class="mono">UQ…7f3a</span>
-          <span class="wallet__tag">Connected</span>
+          <span class="mono">TON Connect</span>
+          <span class="wallet__tag">Coming soon</span>
         </div>
       </article>
     </section>
@@ -257,11 +292,11 @@
       <div class="faq">
         <details class="reveal">
           <summary>What are Telegram Stars?</summary>
-          <p>Stars are Telegram's in-app currency for digital goods. You buy them inside Telegram through the App Store, Google Play or Telegram's own options, then spend them in bots like ours.</p>
+          <p>Stars are Telegram's in-app currency for digital goods. You buy them inside Telegram, then spend them in bots like ours. Your card details stay with Apple, Google or Telegram, never with us.</p>
         </details>
         <details class="reveal">
           <summary>How do I cancel?</summary>
-          <p>Subscriptions are managed by Telegram. Open your Stars settings or ask the bot with /subscription and you can cancel any time. Access continues to the end of the paid period.</p>
+          <p>Memberships are Telegram Stars subscriptions. Cancel any time in Telegram under Settings › My Stars, and check yours with /subscription in the bot. Access continues to the end of the paid period.</p>
         </details>
         <details class="reveal">
           <summary>Is this financial advice?</summary>
@@ -269,11 +304,19 @@
         </details>
         <details class="reveal">
           <summary>Do I need a crypto wallet?</summary>
-          <p>No. Memberships are paid in Stars. A TON wallet is optional and only unlocks extra on-chain features.</p>
+          <p>No. Memberships are paid in Stars. A TON wallet will be optional and only unlock extra features in the Toolkit.</p>
         </details>
         <details class="reveal">
           <summary>Can I get a refund?</summary>
-          <p>Contact support through the bot with /support. Refund requests are reviewed case by case under our terms and Telegram's rules.</p>
+          <p>Message us in the bot with /paysupport or /support. We review every request fairly and refund Stars straight back to your account when it's right to.</p>
+        </details>
+        <details class="reveal">
+          <summary>What's free?</summary>
+          <p>The channel and the Vault group are free for everyone, with daily posts, quizzes and chat. Memberships add the private members group, research notes, lessons and live sessions.</p>
+        </details>
+        <details class="reveal">
+          <summary>Will anyone DM me first?</summary>
+          <p>No. The team never messages first, never asks for seed phrases and never asks you to send crypto. Anyone who does is a scammer, so please report them in the Vault.</p>
         </details>
       </div>
     </section>
@@ -282,11 +325,18 @@
     <section class="cta reveal">
       <div class="cta__inner">
         <h2>Enter the orbit.</h2>
-        <p>Start with the free channel and the Vault group, or step straight into the club.</p>
+        <p>Start free in the channel and the Vault, or step straight into the club. Know someone who'd enjoy it? Bring them along.</p>
         <div class="hero__cta">
-          <a class="btn btn--lime" data-tg="bot" href="#">Join on Telegram</a>
-          <a class="btn btn--ghost" data-tg="channel" href="#">Follow the free channel</a>
-          <a class="btn btn--ghost" data-tg="group" href="#">Join the Vault group</a>
+          <a class="btn btn--lime" data-tg="bot" href="https://t.me/ObritTitansBot" target="_blank" rel="noopener">Join on Telegram</a>
+          <a class="btn btn--ghost" data-tg="channel" href="https://t.me/OrbitTitans_Intel" target="_blank" rel="noopener">Follow the free channel</a>
+          <a class="btn btn--ghost" data-tg="group" href="https://t.me/OrbitVault_web" target="_blank" rel="noopener">Join the Vault group</a>
+        </div>
+        <div class="share" aria-label="Share OrbitTitans">
+          <span class="share__label">Share</span>
+          <a class="share__btn" href="https://t.me/share/url?url=https%3A%2F%2Forbittitans-web.jazzfb645.workers.dev%2F&amp;text=Web3%20research%2C%20lessons%20and%20a%20friendly%20community%20on%20Telegram" target="_blank" rel="noopener">Telegram</a>
+          <a class="share__btn" href="https://x.com/intent/post?url=https%3A%2F%2Forbittitans-web.jazzfb645.workers.dev%2F&amp;text=Web3%20research%2C%20lessons%20and%20a%20friendly%20community%20on%20Telegram" target="_blank" rel="noopener">X</a>
+          <a class="share__btn" href="https://wa.me/?text=Web3%20research%2C%20lessons%20and%20a%20friendly%20community%20on%20Telegram%20https%3A%2F%2Forbittitans-web.jazzfb645.workers.dev%2F" target="_blank" rel="noopener">WhatsApp</a>
+          <button class="share__btn" type="button" data-copy-link>Copy link</button>
         </div>
       </div>
     </section>
@@ -298,14 +348,14 @@
       <nav aria-label="Footer">
         <a href="/terms.html">Terms</a>
         <a href="/privacy.html">Privacy</a>
-        <a data-tg="channel" href="#">Channel</a>
-        <a data-tg="group" href="#">Vault</a>
-        <a data-tg="support" href="#">Support</a>
+        <a data-tg="channel" href="https://t.me/OrbitTitans_Intel" target="_blank" rel="noopener">Channel</a>
+        <a data-tg="group" href="https://t.me/OrbitVault_web" target="_blank" rel="noopener">Vault</a>
+        <a data-tg="support" href="https://t.me/ObritTitansBot?start=support" target="_blank" rel="noopener">Support</a>
       </nav>
     </div>
     <p class="footer__legal">
       © <span data-year></span> OrbitTitans. Research and education only, not financial advice. Digital assets are volatile and you can lose money.
-      Telegram and TON are trademarks of their respective owners; OrbitTitans is not affiliated with Telegram.
+      Telegram and TON are trademarks of their respective owners. OrbitTitans is independent and not affiliated with Telegram.
     </p>
   </footer>
 </body>
