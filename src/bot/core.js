@@ -10,7 +10,7 @@ export const SUB_PERIOD = 2592000; // 30 days, the only period Telegram allows f
 export function config(env) {
   const list = (s) => String(s || "").split(",").map((x) => x.trim()).filter(Boolean);
   return {
-    bot: env.BOT_USERNAME || "OrbitTitansBot",
+    bot: env.BOT_USERNAME || "ObritTitansBot",
     channel: env.CHANNEL_USERNAME || "OrbitTitans_Intel",
     group: env.GROUP_USERNAME || "OrbitVault_web",
     site: (env.SITE_URL || "https://orbittitans-web.jazzfb645.workers.dev").replace(/\/$/, ""),

@@ -5,7 +5,7 @@
 // jump straight to the matching Stars invoice. Until `bot` is set, every
 // bot button falls back to the free channel.
 const SITE = {
-  bot: "OrbitTitansBot",
+  bot: "ObritTitansBot",
   channel: "OrbitTitans_Intel",
   group: "OrbitVault_web",
 };

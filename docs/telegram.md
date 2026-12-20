@@ -34,7 +34,7 @@ Every channel post carries **↗ Share** (links to the post itself), **💬 Disc
 - `/rules`, `/links`, `/invite` in the group.
 - Light anti-spam: links from people who joined less than 24 hours ago are removed.
 
-**Bot · @OrbitTitansBot**
+**Bot · @ObritTitansBot**
 
 - `/start` card with Memberships, Free channel, The Vault, Invite friends, Help. Everything edits in place, no chat clutter.
 - Memberships: Scout ★250, Pro ★750, Council ★2,500 as 30-day **Telegram Stars subscriptions** (`createInvoiceLink` with `subscription_period`). The site's `tier_*` buttons open the right tier directly.
@@ -55,7 +55,7 @@ The D1 database `orbittitans-bot` already exists with its tables, and `wrangler.
    Or from a terminal: `npx wrangler secret put TELEGRAM_WEBHOOK_SECRET`.
 2. **Deploy.** Merge this PR. Workers Builds deploys it.
 3. **Make the bot an admin** in the channel (post, edit, delete messages) and in the Vault (delete messages, ban users, pin messages, invite users).
-4. **Group privacy off** so the anti-spam can see links: @BotFather → `/mybots` → OrbitTitansBot → Bot Settings → Group Privacy → Turn off.
+4. **Group privacy off** so the anti-spam can see links: @BotFather → `/mybots` → ObritTitansBot → Bot Settings → Group Privacy → Turn off.
 5. **Run setup.** Open `https://orbittitans-web.jazzfb645.workers.dev/api/telegram/setup?key=<TELEGRAM_WEBHOOK_SECRET>`. It sets the webhook, every command menu, descriptions, the menu button and suggested admin rights, and returns `getWebhookInfo`. Safe to run again any time.
 6. **Claim admin.** Within an hour of step 5, send `/claim` to the bot. You become admin and get the admin command menu. (Or put your id from `/whoami` in `ADMIN_IDS` in `wrangler.jsonc`.)
 7. **Bot picture.** In @BotFather → Edit Bot → Edit Description Picture, upload `public/assets/tg/botintro.jpg` (640×360). The profile photo is `brand/telegram-avatar.png`.

@@ -19,7 +19,7 @@
   // Public settings. Secrets (MY_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET) are set
   // with `npx wrangler secret put` or in the dashboard, never here.
   "vars": {
-    "BOT_USERNAME": "OrbitTitansBot",
+    "BOT_USERNAME": "ObritTitansBot",
     "CHANNEL_USERNAME": "OrbitTitans_Intel",
     "GROUP_USERNAME": "OrbitVault_web",
     "SITE_URL": "https://orbittitans-web.jazzfb645.workers.dev",
