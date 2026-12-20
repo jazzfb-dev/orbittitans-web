@@ -260,3 +260,33 @@ test("/launch sets descriptions, posts and pins both welcomes once", async () =>
   await runHours(Date.UTC(2026, 11, 20, 14), 1);
   assert.match(find("sendPhoto")[0].body.photo, /academy\.jpg$/);
 });
+
+test("/setmembers links a private group, then payments invite there and /refund undoes it", async () => {
+  const priv = { id: -1009, type: "supergroup", title: "Members" };
+  // Public groups are refused.
+  await hook({ message: { message_id: 1, from: user(1), chat: { ...priv, username: "open" }, text: "/setmembers" } });
+  assert.match(find("sendMessage").at(-1).body.text, /public link/);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (u, init) => {
+    const method = String(u).split("/").pop();
+    if (method === "getMe") return new Response(JSON.stringify({ ok: true, result: { id: 555 } }));
+    if (method === "getChatMember") return new Response(JSON.stringify({ ok: true, result: { status: "administrator", can_invite_users: true, can_restrict_members: true } }));
+    return realFetch(u, init);
+  };
+  await hook({ message: { message_id: 2, from: user(9), chat: priv, text: "/setmembers" } }); // non-admin ignored
+  assert.equal(env.DB.prepare("SELECT v FROM kv WHERE k = 'members_chat'").first(), null);
+  await hook({ message: { message_id: 3, from: user(1), chat: priv, text: "/setmembers" } });
+  globalThis.fetch = realFetch;
+  assert.equal(env.DB.prepare("SELECT v FROM kv WHERE k = 'members_chat'").first().v, "-1009");
+  calls = [];
+  await hook({ message: { message_id: 9, from: user(7), chat: { id: 7, type: "private" }, successful_payment: {
+    currency: "XTR", total_amount: 250, invoice_payload: "sub:scout:7", telegram_payment_charge_id: "ch9",
+    subscription_expiration_date: 1900000000, is_recurring: true, is_first_recurring: true } } });
+  assert.equal(find("createChatInviteLink")[0].body.chat_id, "-1009");
+  calls = [];
+  await hook(dm(user(1), "/refund 7"));
+  assert.equal(find("editUserStarSubscription")[0].body.is_canceled, true);
+  assert.equal(find("refundStarPayment")[0].body.telegram_payment_charge_id, "ch9");
+  assert.equal(find("banChatMember")[0].body.chat_id, "-1009");
+  assert.equal(env.DB.prepare("SELECT tier FROM users WHERE id = 7").first().tier, null);
+});

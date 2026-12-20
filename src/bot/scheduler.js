@@ -1,5 +1,5 @@
 // Publishing to the channel and the Vault, on schedule or on demand.
-import { api, db, esc, kb, now, t, url, TIERS } from "./core.js";
+import { api, db, esc, kb, now, paidChats, t, url, TIERS } from "./core.js";
 import { buildIntro, buildPost, buildQuiz, buildRecap, buildSpark, buildVault, GROUP_SLOTS, londonTime, slotAt, SLOTS } from "./content.js";
 
 const CAPTION_MAX = 1024;
@@ -172,8 +172,9 @@ export async function runHour(env, c, d = new Date()) {
 // Removes members whose paid period ended more than a day ago, and tells them kindly.
 export async function expireMembers(env, c) {
   const due = await db.all(env, "SELECT id, tier FROM users WHERE tier IS NOT NULL AND sub_until IS NOT NULL AND sub_until < ? LIMIT 50", now() - 86400);
+  const paid = await paidChats(env, c);
   for (const u of due) {
-    for (const chat of [c.membersChat, u.tier === "council" ? c.councilChat : ""].filter(Boolean)) {
+    for (const chat of [paid.members, u.tier === "council" ? paid.council : ""].filter(Boolean)) {
       await api(env, "banChatMember", { chat_id: chat, user_id: u.id, until_date: now() + 60 });
       await api(env, "unbanChatMember", { chat_id: chat, user_id: u.id, only_if_banned: true });
     }
