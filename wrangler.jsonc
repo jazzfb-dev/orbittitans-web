@@ -16,7 +16,7 @@
   ],
   // UTC. 14:00 = channel post + membership expiry, 18:00 = Vault thread (Mon and Fri).
   "triggers": { "crons": ["0 14 * * *", "0 18 * * *"] },
-  // Public settings. Secrets (TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET) are set
+  // Public settings. Secrets (MY_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET) are set
   // with `npx wrangler secret put` or in the dashboard, never here.
   "vars": {
     "BOT_USERNAME": "OrbitTitansBot",

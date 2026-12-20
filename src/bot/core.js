@@ -20,11 +20,15 @@ export function config(env) {
   };
 }
 
+// The bot token secret. MY_BOT_TOKEN is the name used in Cloudflare;
+// TELEGRAM_BOT_TOKEN still works as a fallback.
+export const botToken = (env) => env.MY_BOT_TOKEN || env.TELEGRAM_BOT_TOKEN || "";
+
 // Calls the Bot API. Returns the result, or null on failure (logged, never thrown),
 // so one failed call never breaks the rest of an update.
 export async function api(env, method, body = {}) {
   try {
-    const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, {
+    const res = await fetch(`https://api.telegram.org/bot${botToken(env)}/${method}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),

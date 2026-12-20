@@ -5,7 +5,7 @@
 //   /api/telegram          Telegram webhook (verified by secret header)
 //   /api/telegram/setup    sets webhook, commands and descriptions (needs ?key=)
 //   scheduled()            daily channel and Vault posts (see wrangler.jsonc triggers)
-import { config } from "./bot/core.js";
+import { botToken, config } from "./bot/core.js";
 import { handleUpdate } from "./bot/handlers.js";
 import { expireMembers, runChannel, runGroup } from "./bot/scheduler.js";
 import { setup } from "./bot/setup.js";
@@ -24,11 +24,11 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health") {
-      return Response.json({ ok: true, service: "orbittitans-web", bot: !!env.TELEGRAM_BOT_TOKEN, db: !!env.DB, time: new Date().toISOString() });
+      return Response.json({ ok: true, service: "orbittitans-web", bot: !!botToken(env), webhook_secret: !!env.TELEGRAM_WEBHOOK_SECRET, db: !!env.DB, time: new Date().toISOString() });
     }
 
     if (url.pathname === "/api/telegram" && request.method === "POST") {
-      if (!env.TELEGRAM_BOT_TOKEN || !safeEqual(request.headers.get("x-telegram-bot-api-secret-token"), env.TELEGRAM_WEBHOOK_SECRET)) {
+      if (!botToken(env) || !safeEqual(request.headers.get("x-telegram-bot-api-secret-token"), env.TELEGRAM_WEBHOOK_SECRET)) {
         return new Response("forbidden", { status: 403 });
       }
       const update = await request.json().catch(() => null);
@@ -38,7 +38,7 @@ export default {
     }
 
     if (url.pathname === "/api/telegram/setup") {
-      if (!env.TELEGRAM_BOT_TOKEN || !safeEqual(url.searchParams.get("key"), env.TELEGRAM_WEBHOOK_SECRET)) {
+      if (!botToken(env) || !safeEqual(url.searchParams.get("key"), env.TELEGRAM_WEBHOOK_SECRET)) {
         return Response.json({ error: "forbidden" }, { status: 403 });
       }
       return Response.json(await setup(env, config(env), url.origin));
@@ -52,7 +52,7 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
-    if (!env.TELEGRAM_BOT_TOKEN) return;
+    if (!botToken(env)) return;
     const c = config(env);
     const when = new Date(event.scheduledTime);
     if (event.cron === "0 18 * * *") {

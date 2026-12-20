@@ -61,7 +61,7 @@ const find = (m) => calls.filter((c) => c.method === m);
 
 beforeEach(() => {
   calls = []; waits = [];
-  env = { DB: d1(), TELEGRAM_BOT_TOKEN: "t", TELEGRAM_WEBHOOK_SECRET: SECRET, ADMIN_IDS: "1", SITE_URL: "https://x.dev" };
+  env = { DB: d1(), MY_BOT_TOKEN: "t", TELEGRAM_WEBHOOK_SECRET: SECRET, ADMIN_IDS: "1", SITE_URL: "https://x.dev" };
 });
 
 test("rejects webhook calls without the secret", async () => {

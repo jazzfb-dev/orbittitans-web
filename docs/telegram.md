@@ -49,10 +49,10 @@ Every channel post carries **↗ Share** (links to the post itself), **💬 Disc
 The D1 database `orbittitans-bot` already exists with its tables, and `wrangler.jsonc` points at it.
 
 1. **Secrets.** In Cloudflare: *Workers & Pages → orbittitans-web → Settings → Variables and Secrets*, add two **Secrets**:
-   - `TELEGRAM_BOT_TOKEN`: the token from @BotFather.
+   - `MY_BOT_TOKEN`: the token from @BotFather (already added). `TELEGRAM_BOT_TOKEN` also works.
    - `TELEGRAM_WEBHOOK_SECRET`: any long random string (letters, digits, `_` and `-` only, up to 256 characters).
 
-   Or from a terminal: `npx wrangler secret put TELEGRAM_BOT_TOKEN`.
+   Or from a terminal: `npx wrangler secret put TELEGRAM_WEBHOOK_SECRET`.
 2. **Deploy.** Merge this PR. Workers Builds deploys it.
 3. **Make the bot an admin** in the channel (post, edit, delete messages) and in the Vault (delete messages, ban users, pin messages, invite users).
 4. **Group privacy off** so the anti-spam can see links: @BotFather → `/mybots` → OrbitTitansBot → Bot Settings → Group Privacy → Turn off.
@@ -61,7 +61,7 @@ The D1 database `orbittitans-bot` already exists with its tables, and `wrangler.
 7. **Bot picture.** In @BotFather → Edit Bot → Edit Description Picture, upload `public/assets/tg/botintro.jpg` (640×360). The profile photo is `brand/telegram-avatar.png`.
 8. **Paid chats (when ready).** Create private groups for members and the Council, add the bot as admin, and put their ids in `MEMBERS_CHAT_ID` and `COUNCIL_CHAT_ID` in `wrangler.jsonc`. Until then, the bot tells new members that access is being set up and pings you.
 
-Check it: `/api/health` shows `"bot": true, "db": true`. Send `/preview` to the bot to see tomorrow's post.
+Check it: `/api/health` shows `"bot": true, "webhook_secret": true, "db": true`. Send `/preview` to the bot to see tomorrow's post.
 
 ## Command menus
 
