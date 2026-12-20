@@ -1,20 +1,27 @@
 // ObritTitans site behaviour. No dependencies.
 //
-// Edit SITE to point the buttons at your real Telegram bot and channel.
+// Edit SITE to point the buttons at your Telegram bot, channel and group.
 // Each tier button opens the bot with a start parameter, so the bot can
-// jump straight to the matching Stars invoice.
+// jump straight to the matching Stars invoice. Until `bot` is set, every
+// bot button falls back to the free channel.
 const SITE = {
-  bot: "ObritTitansBot",
-  channel: "ObritTitans",
+  bot: "", // e.g. "ObritTitansBot" once the bot is created
+  channel: "ObritTital_Intel",
+  group: "ObritVault",
 };
 
+const tg = (user, start) => `https://t.me/${user}${start ? `?start=${start}` : ""}`;
+const channelLink = tg(SITE.channel);
+const botLink = (start) => (SITE.bot ? tg(SITE.bot, start) : channelLink);
+
 const tgLinks = {
-  bot: `https://t.me/${SITE.bot}`,
-  channel: `https://t.me/${SITE.channel}`,
-  support: `https://t.me/${SITE.bot}?start=support`,
-  scout: `https://t.me/${SITE.bot}?start=tier_scout`,
-  pro: `https://t.me/${SITE.bot}?start=tier_pro`,
-  council: `https://t.me/${SITE.bot}?start=tier_council`,
+  bot: botLink(),
+  channel: channelLink,
+  group: tg(SITE.group),
+  support: botLink("support"),
+  scout: botLink("tier_scout"),
+  pro: botLink("tier_pro"),
+  council: botLink("tier_council"),
 };
 
 document.documentElement.classList.add("js");
@@ -26,14 +33,14 @@ const safeRef = ref && /^[A-Za-z0-9_-]{1,48}$/.test(ref) ? ref : null;
 document.querySelectorAll("[data-tg]").forEach((a) => {
   const key = a.dataset.tg;
   let href = tgLinks[key] || tgLinks.bot;
-  if (safeRef && (key === "bot" || key in { scout: 1, pro: 1, council: 1 })) {
-    href = `https://t.me/${SITE.bot}?start=ref_${safeRef}`;
+  if (SITE.bot && safeRef && ["bot", "scout", "pro", "council"].includes(key)) {
+    href = botLink(`ref_${safeRef}`);
   }
   a.href = href;
   a.target = "_blank";
   a.rel = "noopener";
 });
-document.querySelectorAll("[data-tg-handle]").forEach((el) => (el.textContent = `@${SITE.bot}`));
+document.querySelectorAll("[data-tg-handle]").forEach((el) => (el.textContent = SITE.bot ? `@${SITE.bot}` : "our bot"));
 document.querySelectorAll("[data-year]").forEach((el) => (el.textContent = new Date().getFullYear()));
 
 // Nav state on scroll.

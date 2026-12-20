@@ -79,12 +79,13 @@ npm run dev        # http://localhost:8787
 
 ## Configure
 
-Open `public/main.js` and set your real usernames:
+Telegram usernames live at the top of `public/main.js`:
 
 ```js
 const SITE = {
-  bot: "ObritTitansBot",   // your Telegram bot username
-  channel: "ObritTitans",  // your public channel username
+  bot: "",                     // bot username, falls back to the channel until set
+  channel: "ObritTital_Intel", // t.me/ObritTital_Intel
+  group: "ObritVault",         // t.me/ObritVault
 };
 ```
 
