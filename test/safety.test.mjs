@@ -35,11 +35,18 @@ const dexPair = (addr = ADDR, chainId = "ethereum") => ({
     quoteToken: { address: ADDR2, name: "Wrapped Ether", symbol: "WETH" },
   }],
 });
+const cleanHoneypot = () => ({
+  token: { name: "Example", symbol: "EX", totalHolders: 5000 },
+  simulationSuccess: true, honeypotResult: { isHoneypot: false },
+  simulationResult: { buyTax: 0, sellTax: 1 },
+  contractCode: { openSource: true, isProxy: false },
+});
 // Wire mocked upstreams into the harness; records fetched URLs.
-function mockUpstream(h, { goplus = () => cleanGoPlus(), dex = () => dexPair() } = {}) {
+function mockUpstream(h, { goplus = () => cleanGoPlus(), dex = () => dexPair(), honeypot = () => cleanHoneypot() } = {}) {
   const urls = [];
   h.http["api.gopluslabs.io"] = (u) => { urls.push(u); return goplus(u); };
   h.http["api.dexscreener.com"] = (u) => { urls.push(u); return dex(u); };
+  h.http["api.honeypot.is"] = (u) => { urls.push(u); return honeypot(u); };
   return urls;
 }
 const req = (path, init) => new Request(`https://x.dev${path}`, init);
@@ -114,16 +121,19 @@ test("honeypot, extreme sell tax and owner powers are red flags", async () => {
 
 test("unknown data stays unknown: unindexed token and upstream outage", async () => {
   const h = harness();
-  mockUpstream(h, { goplus: () => ({ code: 1, result: {} }), dex: () => { throw new Error("down"); } });
+  mockUpstream(h, { goplus: () => ({ code: 1, result: {} }), dex: () => { throw new Error("down"); },
+    honeypot: () => { throw new Error("down"); } });
   const r = await runScan(h.env, { chain: "base", address: ADDR, ip: "1.2.3.4" });
   assert.equal(r.level, "grey");
+  assert.equal(r.lowData, true); // grey low-data guard: must not look clean
   assert.match(r.summary, /Not enough data/);
   assert.ok(r.checks.every((c) => c.status === "unknown"));
   // Not cached: a retry can succeed straight away.
   assert.equal(h.env.DB.raw.prepare("SELECT COUNT(*) AS n FROM scan_cache").get().n, 0);
 
   const h2 = harness();
-  mockUpstream(h2, { goplus: () => { throw new Error("down"); }, dex: () => { throw new Error("down"); } });
+  mockUpstream(h2, { goplus: () => { throw new Error("down"); }, dex: () => { throw new Error("down"); },
+    honeypot: () => { throw new Error("down"); } });
   await assert.rejects(runScan(h2.env, { chain: "ethereum", address: ADDR, ip: "1.2.3.4" }),
     (e) => e.code === "upstream" && e.status === 502);
 });
@@ -231,7 +241,8 @@ test("POST /api/scan status codes: 200, 400, 429, 502", async () => {
   assert.equal(res.status, 429);
 
   const h2 = harness();
-  mockUpstream(h2, { goplus: () => { throw new Error("down"); }, dex: () => { throw new Error("down"); } });
+  mockUpstream(h2, { goplus: () => { throw new Error("down"); }, dex: () => { throw new Error("down"); },
+    honeypot: () => { throw new Error("down"); } });
   res = await handle(postJson("/api/scan", { chain: "ethereum", address: ADDR }, ip), h2.env, C, new URL("https://x.dev/api/scan"));
   assert.equal(res.status, 502);
 });
@@ -335,4 +346,82 @@ test("fallback sources answer when GoPlus/DexScreener refuse", async () => {
     assert.equal(r.checks.find((c) => c.id === "sell_tax").status, "fail"); // 25% tax
     assert.equal(r.checks.find((c) => c.id === "liquidity").status, "pass");
   } finally { globalThis.fetch = realFetch; }
+});
+
+/* ---------- trust-check fixes (20 Dec 2026) ---------- */
+
+test("holders: burn/locked excluded, contract custody amber, wallet concentration red", () => {
+  const byId = (g) => Object.fromEntries(buildChecks("bnb", g, { pair: null }).map((c) => [c.id, c]));
+  // CAKE shape: 94% at dead address (locked) — must not false-red.
+  let c = byId({ holders: [
+    { address: "0x000000000000000000000000000000000000dead", percent: "0.94", is_locked: 1, is_contract: 0 },
+    { address: ADDR2, percent: "0.01", is_locked: 0, is_contract: 0 },
+  ], holder_count: "100000" }).holders_top10;
+  assert.equal(c.status, "pass");
+  assert.match(c.detail, /Burn\/locked holders \(94%\) excluded/);
+  // cbBTC/AERO shape: >80% in custody/escrow contracts — amber, not red.
+  c = byId({ holders: [
+    { address: ADDR2, percent: "0.90", is_locked: 0, is_contract: 1 },
+    { address: ADDR3, percent: "0.02", is_locked: 0, is_contract: 0 },
+  ] }).holders_top10;
+  assert.equal(c.status, "fail"); assert.equal(c.severity, "amber");
+  assert.match(c.detail, /only about 2% sits in plain wallets/);
+  // Scam shape: >80% in plain wallets — still red.
+  c = byId({ holders: [
+    { address: ADDR2, percent: "0.85", is_locked: 0, is_contract: 0 },
+    { address: ADDR3, percent: "0.05", is_locked: 0, is_contract: 1 },
+  ] }).holders_top10;
+  assert.equal(c.status, "fail"); assert.equal(c.severity, "red");
+  // Locked team wallet excluded from the red figure.
+  c = byId({ holders: [
+    { address: ADDR2, percent: "0.85", is_locked: 1, is_contract: 0 },
+    { address: ADDR3, percent: "0.05", is_locked: 0, is_contract: 0 },
+  ] }).holders_top10;
+  assert.equal(c.status, "pass");
+});
+
+test("owner powers: edit-balances alone amber, red with hard flags", () => {
+  const sev = (g) => buildChecks("ethereum", g, { pair: null }).find((c) => c.id === "owner_powers").severity;
+  assert.equal(sev({ owner_change_balance: "1", hidden_owner: "0", can_take_back_ownership: "0", selfdestruct: "0" }), "amber");
+  assert.equal(sev({ owner_change_balance: "1", hidden_owner: "1" }), "red");
+  assert.equal(sev({ owner_change_balance: "1", can_take_back_ownership: "1" }), "red");
+  assert.equal(sev({ owner_change_balance: "1", selfdestruct: "1" }), "red");
+  assert.equal(sev({ is_mintable: "1", owner_change_balance: "1" }), "amber");
+});
+
+test("honeypot cross-check: Honeypot.is flags even when GoPlus says clean", async () => {
+  const h = harness();
+  const urls = mockUpstream(h, { honeypot: () => ({
+    token: { name: "Example", symbol: "EX", totalHolders: 10 },
+    simulationSuccess: true, honeypotResult: { isHoneypot: true, honeypotReason: "HONEYPOT DETECTED" },
+    simulationResult: { buyTax: 0, sellTax: 0 },
+    contractCode: { openSource: true, isProxy: false },
+  }) });
+  const r = await runScan(h.env, { chain: "bnb", address: ADDR, ip: "1.2.3.4" });
+  assert.ok(urls.some((u) => u.includes("api.honeypot.is"))); // always queried on EVM
+  assert.equal(r.level, "red");
+  const hp = r.checks.find((c) => c.id === "honeypot");
+  assert.equal(hp.severity, "red");
+  assert.match(hp.detail, /Sources disagree/);
+  assert.ok(r.sources.includes("GoPlus") && r.sources.includes("Honeypot.is"));
+  // Failed simulation alone never creates a flag.
+  const checks = buildChecks("bnb", { is_honeypot: "0" }, { pair: null }, { is_honeypot: null });
+  assert.equal(checks.find((c) => c.id === "honeypot").status, "pass");
+});
+
+test("low-data guard: grey with many unknowns is labelled, not cached", async () => {
+  const h = harness();
+  // GoPlus answers with a near-empty entry (rate-limit shape), others down.
+  mockUpstream(h, {
+    goplus: () => ({ code: 1, result: { [ADDR]: { token_name: "Thin", token_symbol: "THIN" } } }),
+    dex: () => { throw new Error("down"); },
+    honeypot: () => { throw new Error("down"); },
+  });
+  const r = await runScan(h.env, { chain: "ethereum", address: ADDR, ip: "1.2.3.4" });
+  assert.equal(r.lowData, true);
+  assert.ok(r.unknownCount >= 4);
+  assert.match(r.summary, /Not enough data|Low data/);
+  assert.equal(h.env.DB.raw.prepare("SELECT COUNT(*) AS n FROM scan_cache").get().n, 0);
+  const text = formatScan({ ...r, level: "grey" }, "https://x.dev");
+  assert.match(text, /Not enough data — treat as unknown, not clean/);
 });

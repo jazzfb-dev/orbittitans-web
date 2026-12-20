@@ -40,6 +40,11 @@
 
   function render(result) {
     var level = LEVEL[result.level] || LEVEL.grey;
+    // Low-data guard: many unknown checks must not read as clean.
+    if (result.lowData && result.level === "grey")
+      level = { badge: level.badge, label: "Not enough data — treat as unknown" };
+    else if (result.lowData)
+      level = { badge: level.badge, label: level.label + " · low data" };
     var card = el("section", "card");
     var heading = el("h2");
     var title = (result.token && (result.token.name || result.token.symbol)) || "Token";

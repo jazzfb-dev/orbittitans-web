@@ -23,7 +23,10 @@ export function formatScan(result, site = SITE) {
     `♛ <b>Risk scan — ${esc(name)}${esc(symbol)}</b>`,
     `${esc(result.chainLabel || CHAINS[result.chain]?.label || result.chain)} · <code>${esc(result.address)}</code>`,
     "",
-    LEVEL_LINE[result.level] || LEVEL_LINE.grey,
+    // Low-data guard: many unknown checks must not read as clean.
+    result.lowData && result.level === "grey"
+      ? "⚪ <b>Not enough data — treat as unknown, not clean</b>"
+      : (LEVEL_LINE[result.level] || LEVEL_LINE.grey) + (result.lowData ? " (low data)" : ""),
     esc(result.summary || ""),
     "",
   ];
