@@ -29,6 +29,12 @@ export const botToken = (env) => env.MY_BOT_TOKEN || env.TELEGRAM_BOT_TOKEN || "
 // Calls the Bot API. Returns the result, or null on failure (logged, never thrown),
 // so one failed call never breaks the rest of an update.
 export async function api(env, method, body = {}) {
+  return (await apiDetailed(env, method, body)).result;
+}
+
+// Same call, but keeps the error description so callers can tell a confirmed
+// "user not found" apart from an unknown failure worth retrying.
+export async function apiDetailed(env, method, body = {}) {
   try {
     const res = await fetch(`https://api.telegram.org/bot${botToken(env)}/${method}`, {
       method: "POST",
@@ -37,10 +43,10 @@ export async function api(env, method, body = {}) {
     });
     const data = await res.json();
     if (!data.ok) console.warn(`tg ${method} failed`, data.error_code, data.description);
-    return data.ok ? data.result : null;
+    return data.ok ? { result: data.result, description: "" } : { result: null, description: data.description || "" };
   } catch (err) {
     console.error(`tg ${method} error`, err);
-    return null;
+    return { result: null, description: String(err?.message || err) };
   }
 }
 
