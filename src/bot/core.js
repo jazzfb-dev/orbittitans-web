@@ -71,7 +71,7 @@ export const db = {
 
 export const now = () => Math.floor(Date.now() / 1000);
 
-export const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+export const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 export const mention = (u) => `<a href="tg://user?id=${u.id}">${esc(u.first_name || "Titan")}</a>`;
 
 // Referral codes are the user id in base 36: short, stable, nothing to store.

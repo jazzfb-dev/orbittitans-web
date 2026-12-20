@@ -9,6 +9,7 @@ import { botToken, config } from "./bot/core.js";
 import { handleUpdate } from "./bot/handlers.js";
 import { runHour } from "./bot/scheduler.js";
 import { setup } from "./bot/setup.js";
+import { handle as learnHandle } from "./web/learn.js";
 
 function safeEqual(a, b) {
   const x = new TextEncoder().encode(String(a || ""));
@@ -53,6 +54,13 @@ export default {
         return Response.json({ error: "forbidden" }, { status: 403 });
       }
       return Response.json(await setup(env, config(env), url.origin));
+    }
+
+    // Website utilities (academy, scanner, watch, members...). Each module
+    // returns null for paths it does not own.
+    for (const handle of [learnHandle]) {
+      const res = await handle(request, env, config(env), url);
+      if (res) return res;
     }
 
     if (url.pathname.startsWith("/api/")) {

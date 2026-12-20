@@ -8,7 +8,7 @@
     "directory": "./public",
     "binding": "ASSETS",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/scanner", "/scams", "/how-we-vet", "/academy", "/academy/*", "/glossary", "/watch", "/watch/*", "/archive", "/member", "/orbit", "/orbit/*"]
   },
   // Telegram bot storage: members, payments, drafts and the post log.
   "d1_databases": [
