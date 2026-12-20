@@ -1,6 +1,6 @@
 // Handles every Telegram update: private chats, the Vault group, payments and admin tools.
 import { adminIds, api, cb, db, esc, isAdmin, kb, mention, now, refCode, refId, SUB_PERIOD, t, TIERS, touchUser, url } from "./core.js";
-import { buildPost, SLOTS } from "./content.js";
+import { buildPost, buildQuiz, buildSpark, buildVault, SLOTS } from "./content.js";
 import { channelPostFor, publishDraftNow, runChannel, sendPost } from "./scheduler.js";
 import { setAdminCommands } from "./setup.js";
 
@@ -98,8 +98,8 @@ function helpView(c, admin) {
 <b>Admin</b>
 Send me any text to draft a channel post.
 /schedule  the weekly rhythm and queue
-/preview  see tomorrow's post here first
-/postnow  publish today's slot again
+/preview  see tomorrow's feature here first
+/postnow  publish today's feature now
 /stats  members, payments and referrals
 /reply <i>id text</i>  answer a support message` : "";
   return {
@@ -236,17 +236,34 @@ async function schedule(env, c, chatId) {
   const q = queued.length ? queued.map((d) => `#${d.id}  ${esc(d.t)}…`).join("\n") : "Nothing queued. Evergreen posts will run.";
   return api(env, "sendMessage", {
     chat_id: chatId, parse_mode: "HTML",
-    text: `<b>Channel · daily 14:00 UTC</b>\n<pre>${rhythm}</pre>\n<b>Vault · 18:00 UTC</b>\n<pre>Mon  WEEKLY GOALS\nFri  WINS &amp; LESSONS</pre>\n<b>Queue</b> (replaces the next slot, except Fri poll and Sun recap)\n${q}`,
+    text: `<b>Daily timetable</b> (UK time)
+<pre>            Mon–Fri  Sat–Sun
+Spark       08:00    10:00
+Feature     13:00    14:00
+Quiz        17:00    18:00
+Vault talk  19:00    19:00</pre>
+<b>Feature by day</b>
+<pre>${rhythm}</pre>
+Vault: Mon goals and Fri wins (pinned), other days a talk prompt.
+
+<b>Queue</b> (replaces the next feature, except Fri poll and Sun recap)
+${q}`,
   });
 }
 
 async function preview(env, c, chatId, kind) {
+  if (kind === "spark") return sendPost(env, c, chatId, buildSpark(), { keyboard: false });
+  if (kind === "vault") return api(env, "sendMessage", { chat_id: chatId, text: buildVault().caption, parse_mode: "HTML" });
+  if (kind === "quiz") {
+    const q = buildQuiz().quiz;
+    return api(env, "sendPoll", { chat_id: chatId, question: q.question, options: q.options.map((text) => ({ text })), type: "quiz", correct_option_id: q.correct, explanation: q.explanation });
+  }
   if (kind && Object.values(SLOTS).some((s) => s.kind === kind) && kind !== "recap") {
     return sendPost(env, c, chatId, buildPost(kind), { keyboard: false });
   }
   const tomorrow = new Date(Date.now() + 86400000);
   const { post } = await channelPostFor(env, c, tomorrow);
-  await api(env, "sendMessage", { chat_id: chatId, text: `Tomorrow's post (${post.kind}). Try /preview academy, safety, research, pulse, terms or monday.` });
+  await api(env, "sendMessage", { chat_id: chatId, text: `Tomorrow's feature (${post.kind}). Also try /preview spark, quiz, vault, academy, safety, research, pulse, terms or monday.` });
   return sendPost(env, c, chatId, post, { keyboard: false });
 }
 
