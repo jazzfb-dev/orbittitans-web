@@ -178,26 +178,41 @@ function taxCheck(id, label, raw) {
   return check(id, label, "pass", fmtPct(p));
 }
 
-export function buildChecks(chain, g, dex) {
+export function buildChecks(chain, g, dex, hp = null) {
   // g: GoPlus entry or null. dex: { pair } | null (null = not fetched/failed).
+  // hp: Honeypot.is entry or null — always cross-checked on EVM, because
+  // GoPlus alone missed confirmed honeypots in the 20 Dec 2026 trust check.
   const checks = [];
   const evm = CHAINS[chain].evm;
 
-  // Honeypot / cannot sell / cannot buy
+  // Honeypot / cannot sell / cannot buy. Either source flagging = red;
+  // a failed/absent simulation is unknown, never a flag on its own.
   const honeypot = firstFlag(g, ["is_honeypot", "honeypot"]);
+  const hpHoneypot = firstFlag(hp, ["is_honeypot"]);
   const cannotSell = firstFlag(g, ["cannot_sell_all"]);
   const cannotBuy = firstFlag(g, ["cannot_buy"]);
-  if (honeypot === true || cannotSell === true)
-    checks.push(check("honeypot", "Honeypot / sell block", "fail",
-      honeypot === true ? "Flagged as a honeypot: selling may be blocked." : "Selling the full balance may be blocked.", "red"));
-  else if (cannotBuy === true)
+  if (honeypot === true || hpHoneypot === true || cannotSell === true) {
+    const detail = honeypot === true && hpHoneypot === true
+      ? "Flagged as a honeypot by GoPlus and by Honeypot.is sell simulation: selling may be blocked."
+      : hpHoneypot === true && honeypot === false
+        ? "Honeypot.is sell simulation flags this as a honeypot (GoPlus does not): selling may be blocked. Sources disagree — treat as serious."
+        : hpHoneypot === true
+          ? "Honeypot.is sell simulation flags this as a honeypot: selling may be blocked."
+          : honeypot === true
+            ? "Flagged as a honeypot: selling may be blocked."
+            : "Selling the full balance may be blocked.";
+    checks.push(check("honeypot", "Honeypot / sell block", "fail", detail, "red"));
+  } else if (cannotBuy === true)
     checks.push(check("honeypot", "Honeypot / sell block", "fail", "Buying may be blocked or restricted.", "amber"));
-  else if (honeypot === false)
-    checks.push(check("honeypot", "Honeypot / sell block", "pass", "No honeypot flag reported."));
+  else if (honeypot === false || hpHoneypot === false)
+    checks.push(check("honeypot", "Honeypot / sell block", "pass",
+      hpHoneypot === false && honeypot !== false
+        ? "No honeypot flag reported; Honeypot.is sell simulation passed."
+        : "No honeypot flag reported."));
   else checks.push(unknown("honeypot", "Honeypot / sell block"));
 
-  checks.push(taxCheck("buy_tax", "Buy tax", g?.buy_tax));
-  checks.push(taxCheck("sell_tax", "Sell tax", g?.sell_tax));
+  checks.push(taxCheck("buy_tax", "Buy tax", g?.buy_tax ?? hp?.buy_tax));
+  checks.push(taxCheck("sell_tax", "Sell tax", g?.sell_tax ?? hp?.sell_tax));
 
   // Tax changeable after launch
   const taxMutable = [firstFlag(g, ["slippage_modifiable"]), firstFlag(g, ["personal_slippage_modifiable"])];
@@ -218,7 +233,11 @@ export function buildChecks(chain, g, dex) {
     ["can take back ownership", firstFlag(g, ["can_take_back_ownership"])],
   ];
   const present = powers.filter(([, f]) => f === true).map(([label]) => label);
-  const severe = present.some((l) => /balances|self-destruct|hidden/.test(l));
+  // "Can edit holder balances" alone is amber: legitimate issuers/governance
+  // tokens carry that admin function (false-red on USDT/LDO in the trust
+  // check). Red needs a hard flag alongside it — hidden owner, take-back
+  // ownership or self-destruct.
+  const severe = present.some((l) => /self-destruct|hidden|take back/.test(l));
   if (present.length)
     checks.push(check("owner_powers", "Owner powers", "fail", `Owner ${present.join("; owner ")}.`, severe ? "red" : "amber"));
   else if (powers.every(([, f]) => f === false))
@@ -278,25 +297,47 @@ export function buildChecks(chain, g, dex) {
     }
   }
 
-  // Holder concentration (top 10, includes contracts/locks/exchanges)
+  // Holder concentration. Burn/dead and locked holders are excluded (they
+  // cannot dump; counting them false-redded CAKE at 94% burned). Red needs
+  // wallet (non-contract) concentration: custody, lending, staking and
+  // vote-escrow contracts legitimately hold most of cbBTC/cbETH/AERO, so
+  // contract-heavy concentration is amber with both figures shown, not red.
+  // Unknown is_contract counts as a wallet — the conservative reading.
   const holders = Array.isArray(g?.holders) ? g.holders : null;
-  const holderCount = num(g?.holder_count);
+  const holderCount = num(g?.holder_count ?? hp?.holder_count);
   if (holders && holders.length) {
-    const top10 = Math.min(100, holders.slice(0, 10).reduce((s, h) => s + (pct(h?.percent) || 0), 0));
+    const isBurn = (h) => {
+      const a = typeof h?.address === "string" ? h.address.trim() : "";
+      const tag = typeof h?.tag === "string" ? h.tag : "";
+      return /^0x0{40}$/i.test(a) || /^0x0{36}dead$/i.test(a) || /\b(burn|dead|null address)\b/i.test(tag);
+    };
+    const excluded = holders.filter((h) => isBurn(h) || flag(h?.is_locked) === true);
+    const excludedPct = Math.min(100, excluded.reduce((s, h) => s + (pct(h?.percent) || 0), 0));
+    const counted = holders.filter((h) => !isBurn(h) && flag(h?.is_locked) !== true).slice(0, 10);
+    const top10 = Math.min(100, counted.reduce((s, h) => s + (pct(h?.percent) || 0), 0));
+    const walletTop10 = Math.min(100, counted
+      .filter((h) => flag(h?.is_contract) !== true)
+      .reduce((s, h) => s + (pct(h?.percent) || 0), 0));
     const extra = holderCount !== null ? ` ${Math.round(holderCount).toLocaleString("en-US")} holders reported.` : "";
-    if (top10 > 80) checks.push(check("holders_top10", "Top-10 holders", "fail", `Top 10 hold about ${fmtPct(top10)} of supply.${extra}`, "red"));
-    else if (top10 > 50) checks.push(check("holders_top10", "Top-10 holders", "fail", `Top 10 hold about ${fmtPct(top10)} of supply (includes contracts/locks).${extra}`, "amber"));
-    else checks.push(check("holders_top10", "Top-10 holders", "pass", `Top 10 hold about ${fmtPct(top10)} of supply (includes contracts/locks).${extra}`));
+    const exclText = excludedPct > 0 ? ` Burn/locked holders (${fmtPct(excludedPct)}) excluded.` : "";
+    if (walletTop10 > 80)
+      checks.push(check("holders_top10", "Top-10 holders", "fail",
+        `Top 10 wallets hold about ${fmtPct(walletTop10)} of supply — a few wallets could dump.${exclText}${extra}`, "red"));
+    else if (top10 > 50)
+      checks.push(check("holders_top10", "Top-10 holders", "fail",
+        `Top 10 hold about ${fmtPct(top10)} of supply, but only about ${fmtPct(walletTop10)} sits in plain wallets — the rest is contracts (custody/lending/staking/locks can explain this; verify which).${exclText}${extra}`, "amber"));
+    else checks.push(check("holders_top10", "Top-10 holders", "pass",
+      `Top 10 hold about ${fmtPct(top10)} of supply (about ${fmtPct(walletTop10)} in plain wallets).${exclText}${extra}`));
   } else checks.push(unknown("holders_top10", "Top-10 holders"));
 
   // Verified / open source
-  const open = firstFlag(g, ["is_open_source", "open_source", "is_verified", "verified"]);
+  const open = firstFlag(g, ["is_open_source", "open_source", "is_verified", "verified"]) ?? firstFlag(hp, ["is_open_source"]);
   if (open === true) checks.push(check("open_source", "Contract verified", "pass", "Source code reported as verified/open."));
   else if (open === false) checks.push(check("open_source", "Contract verified", "fail", "Source code not verified — behaviour cannot be inspected.", "amber"));
   else checks.push(unknown("open_source", "Contract verified"));
 
   // Proxy / upgradeable
-  const proxy = firstFlag(g, ["is_proxy", "proxy", "upgradeable"]);
+  const proxy = firstFlag(g, ["is_proxy", "proxy", "upgradeable"]) ?? firstFlag(hp, ["is_proxy"]);
   if (proxy === true) checks.push(check("proxy", "Proxy / upgradeable", "fail", "Upgradeable proxy — the rules can be changed later.", "amber"));
   else if (proxy === false) checks.push(check("proxy", "Proxy / upgradeable", "pass", "Not reported as a proxy."));
   else checks.push(unknown("proxy", "Proxy / upgradeable"));
@@ -310,12 +351,21 @@ export function overallLevel(checks) {
   if (checks.some((c) => c.status === "fail")) return "amber";
   return "grey";
 }
+// Low-data guard: when upstreams rate-limit/refuse, many checks come back
+// unknown. That must never read as clean — grey becomes "not enough data".
+export const LOW_DATA_UNKNOWN = 4;
+export const unknownCount = (checks) => checks.filter((c) => c.status === "unknown").length;
+export const isLowData = (checks) => unknownCount(checks) >= LOW_DATA_UNKNOWN;
+
 export function summaryFor(level, checks) {
-  const unknownCount = checks.filter((c) => c.status === "unknown").length;
-  if (level === "red") return "Serious risk flags found. Read every flag before doing anything.";
-  if (level === "amber") return "Risk flags found. Read every flag before doing anything.";
-  if (unknownCount >= Math.ceil(checks.length / 2))
-    return "Not enough data to judge — most checks came back unknown. Unknown is not reassuring.";
+  const unknown = unknownCount(checks);
+  const lowDataNote = isLowData(checks)
+    ? ` Low data: ${unknown} of ${checks.length} checks came back unknown — unknown is not clean.`
+    : "";
+  if (level === "red") return "Serious risk flags found. Read every flag before doing anything." + lowDataNote;
+  if (level === "amber") return "Risk flags found. Read every flag before doing anything." + lowDataNote;
+  if (isLowData(checks))
+    return `Not enough data to judge — ${unknown} of ${checks.length} checks came back unknown (sources may be rate-limiting). Unknown is not reassuring; try again later.`;
   return "No major flags found in the checks we could run. That is not a safety guarantee — flags can be missed and rules can change.";
 }
 
@@ -354,22 +404,22 @@ export async function runScan(env, { chain, address, userId = null, ip = null } 
       throw new ScanError("rate_limited", 429, `Free limit reached (${FREE_SCANS_PER_DAY} scans a day). Pro members scan without the daily cap.`);
   }
 
-  const [goplus, dex] = await Promise.all([
+  const [goplus, dex, hp] = await Promise.all([
     fetchGoPlus(key, addr).then((g) => ({ g }), (err) => ({ err })),
     CHAINS[key].evm
       ? fetchDexPair(key, addr).then((d) => ({ d }), (err) => ({ err }))
       : Promise.resolve({ d: null }),
+    // Honeypot.is simulation always runs on EVM (not just as a fallback):
+    // GoPlus alone said "not a honeypot" for confirmed honeypots.
+    CHAINS[key].evm ? fetchHoneypotIs(key, addr).catch(() => null) : Promise.resolve(null),
   ]);
   let g = goplus.g || null;
   let dexResult = dex.err ? null : dex.d;
   const sources = [];
   if (g) sources.push("GoPlus");
+  if (hp) sources.push("Honeypot.is");
   if (CHAINS[key].evm && dexResult?.pair) sources.push("DexScreener");
-  // Second sources when the primaries refuse or know nothing (EVM only).
-  if (CHAINS[key].evm && !g) {
-    const hp = await fetchHoneypotIs(key, addr).catch(() => null);
-    if (hp) { g = hp; sources.push("Honeypot.is"); }
-  }
+  if (!g && hp) g = hp; // name/tax/open-source fallback when GoPlus refuses
   if (CHAINS[key].evm && !dexResult?.pair) {
     const gt = await fetchGeckoPair(key, addr).catch(() => null);
     if (gt?.pair) { dexResult = gt; sources.push("GeckoTerminal"); }
@@ -378,8 +428,9 @@ export async function runScan(env, { chain, address, userId = null, ip = null } 
     throw new ScanError("upstream", 502, "The data sources did not answer. Try again in a minute.");
   const pair = dexResult?.pair || null;
 
-  const checks = buildChecks(key, g, dexResult);
+  const checks = buildChecks(key, g, dexResult, hp);
   const level = overallLevel(checks);
+  const lowData = isLowData(checks);
   const dexToken = pair && [pair.baseToken, pair.quoteToken]
     .find((t) => typeof t?.address === "string" && t.address.toLowerCase() === addr);
   const result = {
@@ -391,6 +442,8 @@ export async function runScan(env, { chain, address, userId = null, ip = null } 
       symbol: cleanText(g?.token_symbol, 24) || cleanText(dexToken?.symbol, 24) || null,
     },
     level,
+    lowData,
+    unknownCount: unknownCount(checks),
     summary: summaryFor(level, checks),
     checks,
     sources,
@@ -399,9 +452,10 @@ export async function runScan(env, { chain, address, userId = null, ip = null } 
     disclaimer: DISCLAIMER,
   };
 
-  // Only cache when GoPlus actually answered with an entry; an outage or an
-  // unindexed token should be retryable straight away.
-  if (g) {
+  // Only cache when a source actually answered with an entry and the result
+  // is not low-data; an outage/rate-limit grey must be retryable straight
+  // away, not served from cache for an hour.
+  if (g && !lowData) {
     await safeRun(env,
       "INSERT INTO scan_cache (chain, address, result_json, created_at) VALUES (?, ?, ?, ?) " +
       "ON CONFLICT(chain, address) DO UPDATE SET result_json = excluded.result_json, created_at = excluded.created_at",
