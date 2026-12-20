@@ -52,7 +52,7 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
-    if (!botToken(env)) return;
+    if (!botToken(env) || !env.TELEGRAM_WEBHOOK_SECRET) return; // not set up yet
     const c = config(env);
     const when = new Date(event.scheduledTime);
     if (event.cron === "0 18 * * *") {
