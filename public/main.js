@@ -6,7 +6,7 @@
 // bot button falls back to the free channel.
 const SITE = {
   bot: "", // e.g. "ObritTitansBot" once the bot is created
-  channel: "ObritTital_Intel",
+  channel: "ObritTitans_Intel",
   group: "ObritVault",
 };
 
