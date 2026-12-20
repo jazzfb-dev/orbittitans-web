@@ -84,7 +84,7 @@ Telegram usernames live at the top of `public/main.js`:
 ```js
 const SITE = {
   bot: "OrbitTitansBot",       // t.me/OrbitTitansBot (leave empty to fall back to the channel)
-  channel: "ObritTitans_Intel", // t.me/ObritTitans_Intel
+  channel: "OrbitTitans_Intel", // t.me/OrbitTitans_Intel
   group: "ObritVault",         // t.me/ObritVault
 };
 ```
