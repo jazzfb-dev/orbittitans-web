@@ -428,7 +428,9 @@ export async function runScan(env, { chain, address, userId = null, ip = null } 
     throw new ScanError("upstream", 502, "The data sources did not answer. Try again in a minute.");
   const pair = dexResult?.pair || null;
 
-  const checks = buildChecks(key, g, dexResult, hp);
+  // Pass GoPlus and Honeypot.is separately (g may be the hp fallback for
+  // name/cache) so source attribution in check details stays honest.
+  const checks = buildChecks(key, goplus.g || null, dexResult, hp);
   const level = overallLevel(checks);
   const lowData = isLowData(checks);
   const dexToken = pair && [pair.baseToken, pair.quoteToken]
