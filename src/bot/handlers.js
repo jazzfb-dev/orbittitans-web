@@ -1,5 +1,5 @@
 // Handles every Telegram update: private chats, the Vault group, payments and admin tools.
-import { adminIds, api, cb, db, esc, isAdmin, kb, mention, now, paidChats, refCode, refId, SUB_PERIOD, t, TIERS, touchUser, url } from "./core.js";
+import { accessUntil, activeTier, adminIds, api, cb, db, esc, isAdmin, kb, mention, now, paidChats, REFERRAL_BONUS_DAYS, refCode, refId, SUB_PERIOD, t, TIERS, touchUser, url } from "./core.js";
 import { buildPost, buildQuiz, buildSpark, buildVault, SLOTS } from "./content.js";
 import { channelPostFor, publishDraftNow, runChannel, sendPost } from "./scheduler.js";
 import { setAdminCommands } from "./setup.js";
@@ -19,6 +19,7 @@ Break them and you may be removed. Keep them and the Vault stays worth being in.
 
 export async function handleUpdate(update, env, c) {
   if (update.pre_checkout_query) return preCheckout(update.pre_checkout_query, env);
+  if (update.chat_join_request) return onJoinRequest(update.chat_join_request, env, c);
   if (update.callback_query) return onCallback(update.callback_query, env, c);
   const m = update.message;
   if (!m || !m.from) return;
@@ -56,6 +57,16 @@ function tiersView(c) {
 
 async function tierView(env, c, user, key) {
   const x = TIERS[key];
+  const row = await db.first(env, "SELECT tier, sub_until, bonus_days FROM users WHERE id = ?", user.id);
+  const current = activeTier(row);
+  if (current && TIERS[current].rank >= x.rank) {
+    return {
+      caption: `You are already a <b>${TIERS[current].name}</b> member, which includes everything in ${x.name}. ♛
+
+Tap /subscription for your access links.`,
+      reply_markup: kb([cb("‹ All memberships", "m:tiers")]),
+    };
+  }
   const link = await api(env, "createInvoiceLink", {
     title: `OrbitTitans ${x.name}`,
     description: `${x.name} membership for 30 days. ${x.perks.join(" · ")}`.slice(0, 255),
@@ -64,13 +75,27 @@ async function tierView(env, c, user, key) {
     prices: [{ label: `${x.name} · 30 days`, amount: x.stars }],
     subscription_period: SUB_PERIOD,
   });
+  const upgrade = current ? `\n\nUpgrading from ${TIERS[current].name}: your ${TIERS[current].name} subscription is cancelled automatically, so you never pay twice.` : "";
   return {
-    caption: `<b>${x.name}</b>  ·  ★${x.stars.toLocaleString("en-US")} a month\n<i>${x.blurb}</i>\n\n${x.perks.map((p) => `✓ ${p}`).join("\n")}\n\nCheckout runs on Telegram's own payment sheet. Your access link arrives here the moment you pay.`,
+    caption: `<b>${x.name}</b>  ·  ★${x.stars.toLocaleString("en-US")} a month\n<i>${x.blurb}</i>\n\n${x.perks.map((p) => `✓ ${p}`).join("\n")}\n\nCheckout runs on Telegram's own payment sheet. Your access link arrives here the moment you pay.${upgrade}\n\n<i>By paying you agree to our <a href="${c.site}/terms.html">Terms</a>. Education only, not financial advice.</i>`,
     reply_markup: kb(
       link ? [url(`Pay ★${x.stars.toLocaleString("en-US")} with Stars`, link)] : [],
-      [cb("‹ All memberships", "m:tiers")],
+      [url("📄 Terms", `${c.site}/terms.html`), cb("‹ All memberships", "m:tiers")],
     ),
   };
+}
+
+// Join-request links for the paid chats. The bot approves a request only from an
+// active member, so a forwarded link is useless to anyone else.
+async function accessButtons(env, c, userId, tierKey) {
+  const paid = await paidChats(env, c);
+  const chats = [[paid.members, "🔓 Enter the members group"], [tierKey === "council" ? paid.council : "", "♛ Enter the Council"]].filter(([id]) => id);
+  const rows = [];
+  for (const [chat, label] of chats) {
+    const link = await api(env, "createChatInviteLink", { chat_id: chat, name: `${tierKey} ${userId}`.slice(0, 32), creates_join_request: true, expire_date: now() + 7 * 86400 });
+    if (link) rows.push([url(label, link.invite_link)]);
+  }
+  return rows;
 }
 
 async function inviteView(env, c, user) {
@@ -85,7 +110,7 @@ Your personal link:
 
 Invited: <b>${invited?.n ?? 0}</b>  ·  Joined the club: <b>${paid?.n ?? 0}</b>
 
-When someone you invite becomes a member, you earn a share in Stars on every renewal. Tap share and send it to a friend or group.`,
+Every friend who becomes a member gives you <b>+${REFERRAL_BONUS_DAYS} days</b> of membership access, and the days stack. Tap share and send it to a friend or group.`,
     reply_markup: kb(
       [url("↗ Share my link", t.share(link, "Join me on OrbitTitans: Web3 research, an academy and a great community on Telegram."))],
       [cb("‹ Back", "m:home")],
@@ -113,6 +138,8 @@ Send me any text to draft a channel post.
 /invite  your personal invite link
 /subscription  your membership
 /support <i>message</i>  talk to the team
+/paysupport  help with a payment
+/terms  terms and privacy
 /rules  community rules${adminLines}`,
     reply_markup: kb([url("📡 Channel", t.channel(c)), url("💬 Vault", t.group(c))], [cb("‹ Back", "m:home")]),
   };
@@ -149,6 +176,20 @@ async function onPrivate(m, env, c) {
   if (command === "/members" || command === "/tiers") return sendMenu(env, c, m.chat.id, tiersView(c), "members");
   if (command === "/subscription") return subscription(env, c, m.chat.id, u);
   if (command === "/support") return support(env, c, m, arg);
+  if (command === "/paysupport") {
+    if (arg) return support(env, c, m, `[Payment] ${arg}`);
+    return api(env, "sendMessage", {
+      chat_id: m.chat.id, parse_mode: "HTML",
+      text: "<b>Payment support</b> 💳\n\nFor a missing access link, a refund request or a billing question, write <code>/paysupport</code> followed by the details and the team will reply here.\n\nTo cancel a membership, open Telegram <b>Settings › My Stars</b>. Tap /subscription for fresh access links.",
+    });
+  }
+  if (command === "/terms") {
+    return api(env, "sendMessage", {
+      chat_id: m.chat.id, parse_mode: "HTML",
+      text: "<b>Terms and privacy</b>\n\nMemberships are monthly Telegram Stars subscriptions that you can cancel any time in Settings › My Stars. OrbitTitans is education only, not financial advice.",
+      reply_markup: kb([url("📄 Terms", `${c.site}/terms.html`), url("🔒 Privacy", `${c.site}/privacy.html`)]),
+    });
+  }
   if (command === "/whoami") return api(env, "sendMessage", { chat_id: m.chat.id, text: `Your Telegram id is <code>${u.id}</code>.`, parse_mode: "HTML" });
   if (command === "/claim") return claim(env, c, m.chat.id, u);
 
@@ -180,14 +221,17 @@ async function onPrivate(m, env, c) {
 }
 
 async function subscription(env, c, chatId, u) {
-  const row = await db.first(env, "SELECT tier, sub_until FROM users WHERE id = ?", u.id);
-  const tier = row?.tier && TIERS[row.tier];
+  const row = await db.first(env, "SELECT tier, sub_until, bonus_days FROM users WHERE id = ?", u.id);
+  const key = activeTier(row);
+  const tier = key && TIERS[key];
+  const bonus = Number(row?.bonus_days || 0);
   const text = tier
-    ? `You are a <b>${tier.name}</b> member. ♛\nPaid through <b>${new Date(row.sub_until * 1000).toUTCString().slice(0, 16)}</b>, renewing automatically.\n\nTo cancel or manage it, open Telegram <b>Settings › My Stars</b>. Access continues to the end of the paid period.`
-    : "You do not have an active membership yet. The free channel and the Vault are always open.";
+    ? `You are a <b>${tier.name}</b> member. ♛\nAccess through <b>${new Date(accessUntil(row) * 1000).toUTCString().slice(0, 16)}</b>${bonus ? ` (includes ${bonus} referral bonus days)` : ""}, renewing automatically.\n\nYour access links are below. To cancel or manage the subscription, open Telegram <b>Settings › My Stars</b>. Access continues to the end of the paid period.`
+    : `You do not have an active membership yet. The free channel and the Vault are always open.${bonus ? `\n\nYou have <b>${bonus} bonus days</b> from referrals waiting for when you join.` : ""}`;
+  const access = tier ? await accessButtons(env, c, u.id, key) : [];
   return api(env, "sendMessage", {
     chat_id: chatId, text, parse_mode: "HTML",
-    reply_markup: kb(tier ? [] : [cb("♛ See memberships", "m:tiers")], [cb("💬 Support", "m:support")]),
+    reply_markup: kb(...access, tier ? [] : [cb("♛ See memberships", "m:tiers")], [cb("💬 Support", "m:support")]),
   });
 }
 
@@ -208,7 +252,9 @@ async function claim(env, c, chatId, u) {
   const existing = await adminIds(env, c);
   if (existing.includes(u.id)) return api(env, "sendMessage", { chat_id: chatId, text: "You are already an admin. ✓" });
   if (existing.length || now() > open) return api(env, "sendMessage", { chat_id: chatId, text: "Admin claim is closed. Ask an existing admin to add your id to ADMIN_IDS." });
-  await db.set(env, "admins", String(u.id));
+  // Only the first claim wins, even if two arrive at once.
+  const won = await db.run(env, "INSERT INTO kv (k, v) VALUES ('admins', ?) ON CONFLICT(k) DO NOTHING", String(u.id));
+  if (!won.meta.changes) return api(env, "sendMessage", { chat_id: chatId, text: "Admin claim is closed." });
   await db.set(env, "claim_open_until", "0");
   await setAdminCommands(env, [u.id]);
   return api(env, "sendMessage", { chat_id: chatId, text: "You are now the bot admin. ✓\n\nSend me any text and I will turn it into a channel post with art. Tap /help for admin tools." });
@@ -276,21 +322,31 @@ async function preview(env, c, chatId, kind) {
   return sendPost(env, c, chatId, post, { keyboard: false });
 }
 
-// Cancels a member's Stars subscription, refunds their latest payment and removes their access.
+// Cancels all of a member's Stars subscriptions, refunds their latest payment and removes their access.
 async function refund(env, c, chatId, userId) {
   const say = (text) => api(env, "sendMessage", { chat_id: chatId, text, parse_mode: "HTML" });
   if (!userId) return say("Use: <code>/refund &lt;user id&gt;</code>. Your own id is in /whoami.");
   const p = await db.first(env, "SELECT * FROM payments WHERE user_id = ? ORDER BY created_at DESC LIMIT 1", userId);
   if (!p) return say("No payment found for that user.");
-  await api(env, "editUserStarSubscription", { user_id: userId, telegram_payment_charge_id: p.charge_id, is_canceled: true });
+  const perTier = await db.all(env, "SELECT charge_id FROM payments p WHERE user_id = ? AND created_at = (SELECT MAX(created_at) FROM payments WHERE user_id = p.user_id AND tier = p.tier)", userId);
+  for (const s of perTier) await api(env, "editUserStarSubscription", { user_id: userId, telegram_payment_charge_id: s.charge_id, is_canceled: true });
   const refunded = await api(env, "refundStarPayment", { user_id: userId, telegram_payment_charge_id: p.charge_id });
+  const removed = await removeFromPaidChats(env, c, userId);
   await db.run(env, "UPDATE users SET tier = NULL, sub_until = NULL WHERE id = ?", userId);
+  return say(`${refunded ? `Refunded ★${p.amount}` : "The refund did not go through (it may already be refunded)"}, cancelled the subscription${removed ? " and removed access" : ", but could not remove them from every paid chat. Check the bot still has Ban users there"}. ${refunded && removed ? "✓" : "⚠️"}`);
+}
+
+export async function removeFromPaidChats(env, c, userId) {
   const paid = await paidChats(env, c);
+  let ok = true;
   for (const chat of [paid.members, paid.council].filter(Boolean)) {
-    await api(env, "banChatMember", { chat_id: chat, user_id: userId, until_date: now() + 60 });
+    const member = await api(env, "getChatMember", { chat_id: chat, user_id: userId });
+    if (!member || ["left", "kicked"].includes(member.status)) continue;
+    const banned = await api(env, "banChatMember", { chat_id: chat, user_id: userId, until_date: now() + 60 });
     await api(env, "unbanChatMember", { chat_id: chat, user_id: userId, only_if_banned: true });
+    ok = ok && !!banned;
   }
-  return say(refunded ? `Refunded ★${p.amount}, cancelled the subscription and removed access. ✓` : "Cancelled and removed access, but the refund did not go through (it may already be refunded).");
+  return ok;
 }
 
 async function stats(env, chatId) {
@@ -377,7 +433,10 @@ async function onGroup(m, env, c) {
 
   if (m.new_chat_members?.length) {
     const people = m.new_chat_members.filter((u) => !u.is_bot);
-    for (const u of people) await touchUser(env, u, { inGroup: true });
+    const paid = await paidChats(env, c);
+    const paidKind = String(m.chat.id) === String(paid.members) ? "members" : String(m.chat.id) === String(paid.council) ? "council" : null;
+    if (paidKind) return guardPaidChat(env, c, m, people, paidKind);
+    for (const u of people) await touchUser(env, u, { inGroup: isVault });
     await api(env, "deleteMessage", { chat_id: m.chat.id, message_id: m.message_id }); // tidy the join notice
     if (!people.length || !isVault) return;
     const names = people.map(mention).join(", ");
@@ -426,6 +485,34 @@ Glad you are here. Quick start:
   }
 }
 
+// Anyone who lands in a paid chat without an active membership (added by someone,
+// or via an old link) is removed and told how to join properly.
+async function guardPaidChat(env, c, m, people, kind) {
+  for (const u of people) {
+    const row = await touchUser(env, u);
+    const tier = activeTier(row);
+    const allowed = (await isAdmin(env, c, u.id)) || (tier && (kind === "members" || tier === "council"));
+    if (allowed) continue;
+    await api(env, "banChatMember", { chat_id: m.chat.id, user_id: u.id, until_date: now() + 60 });
+    await api(env, "unbanChatMember", { chat_id: m.chat.id, user_id: u.id, only_if_banned: true });
+  }
+}
+
+export async function onJoinRequest(r, env, c) {
+  const paid = await paidChats(env, c);
+  const kind = String(r.chat.id) === String(paid.members) ? "members" : String(r.chat.id) === String(paid.council) ? "council" : null;
+  if (!kind) return;
+  const row = await touchUser(env, r.from);
+  const tier = activeTier(row);
+  const ok = (await isAdmin(env, c, r.from.id)) || (tier && (kind === "members" || tier === "council"));
+  await api(env, ok ? "approveChatJoinRequest" : "declineChatJoinRequest", { chat_id: r.chat.id, user_id: r.from.id });
+  await api(env, "sendMessage", {
+    chat_id: r.user_chat_id || r.from.id, parse_mode: "HTML",
+    text: ok ? "You are in. Welcome to the inner orbit! ♛" : `This room is for ${kind === "council" ? "Council" : "OrbitTitans"} members. Choose a membership and you will get your own access link straight away.`,
+    reply_markup: ok ? undefined : kb([cb("♛ See memberships", "m:tiers")]),
+  });
+}
+
 // Run inside a private group by an admin to make it the paid members (or Council) group.
 async function linkPaidChat(env, c, m, which) {
   const reply = (text) => api(env, "sendMessage", { chat_id: m.chat.id, text, parse_mode: "HTML" });
@@ -461,38 +548,45 @@ async function onPayment(m, env, c) {
   const tier = TIERS[tierKey];
   if (!tier) return;
   const u = m.from;
-  await touchUser(env, u);
-  const fresh = await db.run(env, "INSERT OR IGNORE INTO payments (charge_id, user_id, tier, amount, recurring, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-    p.telegram_payment_charge_id, u.id, tierKey, p.total_amount, p.is_recurring ? 1 : 0, now());
-  if (!fresh.meta.changes) return; // already handled
+  const before = await touchUser(env, u);
+  if (await db.first(env, "SELECT 1 AS x FROM payments WHERE charge_id = ?", p.telegram_payment_charge_id)) return; // already handled
   const until = p.subscription_expiration_date || now() + SUB_PERIOD;
-  await db.run(env, "UPDATE users SET tier = ?, sub_until = ? WHERE id = ?", tierKey, until, u.id);
+
+  // Keep the highest active tier. A renewal of a lower tier never downgrades a member.
+  const current = activeTier(before);
+  if (!current || TIERS[current].rank <= tier.rank) {
+    await db.run(env, "UPDATE users SET tier = ?, sub_until = ? WHERE id = ?", tierKey, until, u.id);
+  }
+  // Recorded last, so a failure above is retried by Telegram (the webhook returns 500).
+  await db.run(env, "INSERT OR IGNORE INTO payments (charge_id, user_id, tier, amount, recurring, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    p.telegram_payment_charge_id, u.id, tierKey, p.total_amount, p.is_recurring ? 1 : 0, now());
 
   const renewal = p.is_recurring && !p.is_first_recurring;
   if (renewal) {
     return api(env, "sendMessage", { chat_id: u.id, parse_mode: "HTML", text: `Your <b>${tier.name}</b> membership renewed. Thank you for staying in the orbit. ♛` });
   }
 
-  // Single-use invite links that expire in a day, so they cannot be passed around.
-  const paid = await paidChats(env, c);
-  const chats = [paid.members, tierKey === "council" ? paid.council : ""].filter(Boolean);
-  const buttons = [];
-  for (const [i, chat] of chats.entries()) {
-    const link = await api(env, "createChatInviteLink", { chat_id: chat, name: `${tier.name} ${u.id}`.slice(0, 32), member_limit: 1, expire_date: now() + 86400 });
-    if (link) buttons.push([url(i === 0 ? "🔓 Enter the members group" : "♛ Enter the Council", link.invite_link)]);
+  // Upgrades: cancel lower-tier subscriptions so the member never pays twice.
+  const lower = await db.all(env, "SELECT tier, charge_id FROM payments p WHERE user_id = ? AND tier != ? AND created_at = (SELECT MAX(created_at) FROM payments WHERE user_id = p.user_id AND tier = p.tier)", u.id, tierKey);
+  for (const old of lower.filter((x) => TIERS[x.tier] && TIERS[x.tier].rank < tier.rank)) {
+    await api(env, "editUserStarSubscription", { user_id: u.id, telegram_payment_charge_id: old.charge_id, is_canceled: true });
   }
+
+  const buttons = await accessButtons(env, c, u.id, tierKey);
   await api(env, "sendMessage", {
     chat_id: u.id, parse_mode: "HTML",
-    text: `<b>Welcome to ${tier.name}, ${esc(u.first_name || "Titan")}!</b> ♛\n\nYou are in. Paid through ${new Date(until * 1000).toUTCString().slice(0, 16)}, renewing monthly.\n\n${buttons.length ? "Your private links are below. They work once and expire in 24 hours." : "Your access is being set up. The team will send your private link here shortly."}\n\nManage or cancel any time in Telegram Settings › My Stars.`,
+    text: `<b>Welcome to ${tier.name}, ${esc(u.first_name || "Titan")}!</b> ♛\n\nYou are in. Paid through ${new Date(until * 1000).toUTCString().slice(0, 16)}, renewing monthly.\n\n${buttons.length ? "Tap below to enter. Your link is personal: it only lets members in, and /subscription gives you a fresh one any time." : "Your access is being set up. The team will send your private link here shortly."}\n\nManage or cancel any time in Telegram Settings › My Stars. Payment help: /paysupport`,
     reply_markup: kb(...buttons, [cb("🤝 Invite a friend", "m:invite")]),
   });
 
+  // Referral reward: the inviter gets bonus days the first time their friend pays.
+  const firstEver = !(await db.first(env, "SELECT 1 AS x FROM payments WHERE user_id = ? AND charge_id != ?", u.id, p.telegram_payment_charge_id));
   const row = await db.first(env, "SELECT referred_by FROM users WHERE id = ?", u.id);
-  if (row?.referred_by) {
-    await api(env, "sendMessage", { chat_id: row.referred_by, parse_mode: "HTML", text: `🎉 Someone you invited just joined <b>${tier.name}</b>. Thank you for growing the orbit! Tap /invite to see your stats.` });
+  if (row?.referred_by && firstEver) {
+    await db.run(env, "UPDATE users SET bonus_days = bonus_days + ? WHERE id = ?", REFERRAL_BONUS_DAYS, row.referred_by);
+    await api(env, "sendMessage", { chat_id: row.referred_by, parse_mode: "HTML", text: `🎉 Someone you invited just joined <b>${tier.name}</b>. You earned <b>+${REFERRAL_BONUS_DAYS} days</b> of membership access. Thank you for growing the orbit! Tap /invite to see your stats.` });
   }
   for (const id of await adminIds(env, c)) {
     await api(env, "sendMessage", { chat_id: id, parse_mode: "HTML", text: `★ New <b>${tier.name}</b> member: ${mention(u)} (★${p.total_amount})${buttons.length ? "" : "\nNo members group linked yet, so send their access by hand (or run /setmembers in the private group)."}` });
   }
 }
-

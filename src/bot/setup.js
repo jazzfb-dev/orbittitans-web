@@ -8,6 +8,8 @@ const PRIVATE_COMMANDS = [
   { command: "invite", description: "Your personal invite link" },
   { command: "subscription", description: "Your membership" },
   { command: "support", description: "Talk to the team" },
+  { command: "paysupport", description: "Help with a payment" },
+  { command: "terms", description: "Terms and privacy" },
   { command: "rules", description: "Community rules" },
   { command: "help", description: "What I can do" },
 ];
@@ -38,7 +40,7 @@ export async function setup(env, c, origin) {
   results.webhook = await api(env, "setWebhook", {
     url: `${origin}/api/telegram`,
     secret_token: env.TELEGRAM_WEBHOOK_SECRET,
-    allowed_updates: ["message", "callback_query", "pre_checkout_query"],
+    allowed_updates: ["message", "callback_query", "pre_checkout_query", "chat_join_request"],
     max_connections: 20,
   });
   results.commands = await api(env, "setMyCommands", { commands: PRIVATE_COMMANDS, scope: { type: "all_private_chats" } });

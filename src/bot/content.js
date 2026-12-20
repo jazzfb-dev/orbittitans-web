@@ -67,7 +67,7 @@ const LIB = {
   ],
   research: [
     ["How we score a protocol", "Every deep dive answers the same five questions: users, revenue, token value capture, risks and the team behind it.", "Members get the full scorecard and our thesis. No shilling, ever."],
-    ["Reading unlock schedules", "Large unlocks change supply and behaviour. We map them weeks ahead so there are no surprises.", "Pro members get the unlock calendar in the research archive."],
+    ["Reading unlock schedules", "Large unlocks change supply and behaviour. We map them weeks ahead so there are no surprises.", "Pro members get the desk notes on the biggest upcoming unlocks."],
     ["Narrative vs reality", "We compare the story a project tells with what the chain shows: users, fees and retention.", "When they disagree, the chain usually wins."],
     ["Named risks", "Every thesis on the desk lists what would prove us wrong. If we cannot name the risk, we do not publish.", "That habit is worth copying in your own notes."],
     ["Following smart flows", "Exchange flows, large wallets and stablecoin moves often show up before headlines.", "This week's research looks at how to read them without overreacting."],
