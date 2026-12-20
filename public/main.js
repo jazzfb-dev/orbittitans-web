@@ -7,7 +7,7 @@
 const SITE = {
   bot: "OrbitTitansBot",
   channel: "OrbitTitans_Intel",
-  group: "ObritVault",
+  group: "OrbitVault_web",
 };
 
 const tg = (user, start) => `https://t.me/${user}${start ? `?start=${start}` : ""}`;
