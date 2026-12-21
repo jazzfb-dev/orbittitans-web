@@ -21,11 +21,11 @@ export const NAV = [
   ["/glossary", "Glossary"],
   ["/watch", "Project Watch"],
   ["/archive", "Archive"],
-  ["/orbit", "The Orbit"],
+  ["/orbit", "Forum"],
   ["/member", "Member"],
 ];
 
-export function page({ title, desc, path, body, script = "", ogType = "website", frameAncestors = "'none'" }) {
+export function page({ title, desc, path, body, script = "", ogType = "website", frameAncestors = "'none'", imgSrc = "'self' data:" }) {
   const url = SITE + path;
   const nav = NAV.map(([href, label]) =>
     `<a href="${href}"${path === href || path.startsWith(href + "/") ? ' aria-current="page"' : ""}>${label}</a>`).join("");
@@ -83,7 +83,7 @@ ${body}
     "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300",
     "strict-transport-security": "max-age=31536000; includeSubDomains",
     "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin",
-    "content-security-policy": `default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; script-src 'self' https://telegram.org; connect-src 'self'; frame-ancestors ${frameAncestors}; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests`,
+    "content-security-policy": `default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src ${imgSrc}; script-src 'self' https://telegram.org; connect-src 'self'; frame-ancestors ${frameAncestors}; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests`,
   } });
 }
 
@@ -124,13 +124,11 @@ export async function rateLimit(env, key, limit, windowSecs) {
   const bucket = Math.floor(Date.now() / 1000 / windowSecs);
   const k = `rl:${key}:${bucket}`;
   try {
-    const row = await env.DB.prepare("SELECT v FROM kv WHERE k = ?").bind(k).first();
-    const count = Number(row?.v || 0);
-    if (count >= limit) return false;
-    await env.DB.prepare(
-      "INSERT INTO kv (k, v) VALUES (?, '1') ON CONFLICT(k) DO UPDATE SET v = CAST(v AS INTEGER) + 1",
-    ).bind(k).run();
-    return true;
+    // One atomic increment-and-read, so parallel requests cannot race past.
+    const row = await env.DB.prepare(
+      "INSERT INTO kv (k, v) VALUES (?, '1') ON CONFLICT(k) DO UPDATE SET v = CAST(v AS INTEGER) + 1 RETURNING CAST(v AS INTEGER) AS n",
+    ).bind(k).first();
+    return Number(row?.n || 1) <= limit;
   } catch { return true; }
 }
 

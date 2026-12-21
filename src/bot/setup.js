@@ -14,6 +14,7 @@ const PRIVATE_COMMANDS = [
   { command: "request", description: "Priority research request (Council)" },
   { command: "scan", description: "Token red-flag scan (NFA)" },
   { command: "suggest", description: "Suggest a project for Project Watch" },
+  { command: "orbit", description: "The Orbit community forum" },
   { command: "invite", description: "Your personal invite link" },
   { command: "subscription", description: "Your membership" },
   { command: "support", description: "Talk to the team" },

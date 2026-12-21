@@ -14,6 +14,10 @@
   "d1_databases": [
     { "binding": "DB", "database_name": "orbittitans-bot", "database_id": "6dfc42d7-3429-42a7-8f31-723a829075e6", "migrations_dir": "migrations" }
   ],
+  // The Orbit live chat: one Durable Object per forum space (SQLite storage,
+  // WebSocket Hibernation, so idle rooms are free).
+  "durable_objects": { "bindings": [{ "name": "ORBIT_CHAT", "class_name": "OrbitChat" }] },
+  "migrations": [{ "tag": "orbit-chat-v1", "new_sqlite_classes": ["OrbitChat"] }],
   // Hourly. The UK-time timetable in src/bot/content.js decides what posts when.
   "triggers": { "crons": ["0 * * * *"] },
   // Public settings. Secrets (MY_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET) are set
@@ -25,6 +29,9 @@
     "SITE_URL": "https://orbittitans-web.jazzfb645.workers.dev",
     "ADMIN_IDS": "",
     "MEMBERS_CHAT_ID": "",
-    "COUNCIL_CHAT_ID": ""
+    "COUNCIL_CHAT_ID": "",
+    // Telegram login on the website (BotFather > Login Widget > Client ID).
+    // The Client Secret goes in as the TG_CLIENT_SECRET secret, never here.
+    "TG_CLIENT_ID": ""
   }
 }

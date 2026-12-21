@@ -7,6 +7,16 @@ import { launch } from "./launch.js";
 import { premiumCallback, premiumCommand } from "./premium/index.js";
 import { scanCommand } from "./scan.js";
 import { suggestCommand } from "./suggest.js";
+import { forumModCallback } from "../web/forum-mod.js";
+
+// The Orbit forum opens as a Mini App so sign-in is automatic.
+function orbitInvite(env, c, chatId) {
+  return api(env, "sendMessage", {
+    chat_id: chatId, parse_mode: "HTML",
+    text: "♛ <b>The Orbit</b> is the OrbitTitans community forum.\n\nAsk questions, share lessons and help each other stay safe. Tap below to open it, you're signed in automatically.",
+    reply_markup: { inline_keyboard: [[{ text: "♛ Open The Orbit", web_app: { url: `${c.site}/orbit` } }]] },
+  });
+}
 
 const ARTS = ["announce", "monday", "research", "academy", "safety", "live", "invite", "members"];
 const RULES_SHORT = "Vault rules: 1) Be kind. 2) No spam, shilling or paid promos. 3) No DMs selling anything. 4) Admins never DM first. 5) Education only, not financial advice.";
@@ -173,10 +183,13 @@ async function onPrivate(m, env, c) {
     }
     if (p.startsWith("tier_") && TIERS[p.slice(5)]) return sendMenu(env, c, m.chat.id, await tierView(env, c, u, p.slice(5)), "members");
     if (p === "invite") return sendMenu(env, c, m.chat.id, await inviteView(env, c, u), "invite");
+    if (p === "orbit") return orbitInvite(env, c, m.chat.id);
+    if (p === "members") return sendMenu(env, c, m.chat.id, tiersView(c), "members");
     if (/^note_\d+$/.test(p) && (await premiumCommand(env, c, m, "/research", p.slice(5)))) return;
     if (p === "support") return api(env, "sendMessage", { chat_id: m.chat.id, text: "Write /support followed by your question, and the team will reply right here. 💬" });
     return sendMenu(env, c, m.chat.id, { caption: startCaption(u), reply_markup: startKeyboard(c) });
   }
+  if (command === "/orbit" || command === "/forum") return orbitInvite(env, c, m.chat.id);
   if (command === "/scan") return scanCommand(env, c, m, arg);
   if (command === "/suggest") return suggestCommand(env, c, m, arg);
   if (command === "/invite") return sendMenu(env, c, m.chat.id, await inviteView(env, c, u), "invite");
@@ -400,6 +413,7 @@ async function onCallback(q, env, c) {
   const answer = (extra = {}) => api(env, "answerCallbackQuery", { callback_query_id: q.id, ...extra });
 
   if (data === "rules") return answer({ text: RULES_SHORT, show_alert: true });
+  if (data.startsWith("fo:")) return forumModCallback(env, c, q);
   if (await premiumCallback(env, c, q)) return;
 
   // Menus edit the photo card in place; from a plain text message they send a new card.

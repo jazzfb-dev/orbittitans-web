@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://orbittitans-web.jazzfb645.workers.dev/</loc><changefreq>monthly</changefreq></url>
+  <url><loc>https://orbittitans-web.jazzfb645.workers.dev/orbit</loc><changefreq>daily</changefreq></url>
   <url><loc>https://orbittitans-web.jazzfb645.workers.dev/academy</loc><changefreq>monthly</changefreq></url>
   <url><loc>https://orbittitans-web.jazzfb645.workers.dev/glossary</loc><changefreq>monthly</changefreq></url>
   <url><loc>https://orbittitans-web.jazzfb645.workers.dev/scanner</loc><changefreq>monthly</changefreq></url>

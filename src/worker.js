@@ -4,6 +4,7 @@
 //   /api/health            health check
 //   /api/telegram          Telegram webhook (verified by secret header)
 //   /api/telegram/setup    sets webhook, commands and descriptions (needs ?key=)
+//   /orbit, /api/orbit/*   The Orbit community forum (src/web/forum.js)
 //   scheduled()            hourly; posts by the UK-time timetable in src/bot/content.js
 import { botToken, config } from "./bot/core.js";
 import { handleUpdate } from "./bot/handlers.js";
@@ -13,7 +14,9 @@ import { handle as learnHandle } from "./web/learn.js";
 import { handle as safetyHandle } from "./web/safety.js";
 import { handle as watchHandle } from "./web/watch.js";
 import { handle as membersHandle } from "./web/members.js";
-import { handle as orbitHandle } from "./web/orbit.js";
+import { handle as forumHandle } from "./web/forum.js";
+
+export { OrbitChat } from "./web/forum-chat.js";
 
 function safeEqual(a, b) {
   const x = new TextEncoder().encode(String(a || ""));
@@ -62,7 +65,7 @@ export default {
 
     // Website utilities (academy, scanner, watch, members...). Each module
     // returns null for paths it does not own.
-    for (const handle of [safetyHandle, learnHandle, watchHandle, membersHandle, orbitHandle]) {
+    for (const handle of [safetyHandle, learnHandle, watchHandle, membersHandle, forumHandle]) {
       const res = await handle(request, env, config(env), url);
       if (res) return res;
     }
