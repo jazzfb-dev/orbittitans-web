@@ -48,7 +48,9 @@ export function readCookie(request, name) {
   const header = request.headers.get("cookie") || "";
   for (const part of header.split(/;\s*/)) {
     const i = part.indexOf("=");
-    if (i > 0 && part.slice(0, i) === name) return decodeURIComponent(part.slice(i + 1));
+    if (i > 0 && part.slice(0, i) === name) {
+      try { return decodeURIComponent(part.slice(i + 1)); } catch { return ""; } // malformed % escapes must not 500 the page
+    }
   }
   return "";
 }
@@ -117,6 +119,8 @@ export async function verifyIdToken(idToken, { audience, nonce, nowSecs = now() 
         const aud = Array.isArray(claims.aud) ? claims.aud.map(String) : [String(claims.aud)];
         if (claims.iss !== ISSUER || !aud.includes(String(audience))) return null;
         if (!Number.isFinite(claims.exp) || claims.exp < nowSecs - 60) return null;
+        if (claims.iat != null && (!Number.isFinite(claims.iat) || claims.iat > nowSecs + 300 || claims.iat < nowSecs - 3600)) return null;
+        if (claims.nbf != null && (!Number.isFinite(claims.nbf) || claims.nbf > nowSecs + 60)) return null;
         if (nonce && claims.nonce !== nonce) return null;
         return claims;
       } catch { /* try the next key */ }
@@ -135,7 +139,7 @@ export async function loginCallback(request, env, c, url) {
   try { st = JSON.parse(new TextDecoder().decode(fromB64url(payload))); } catch { return fail("expired"); }
   if (!st || st.e < now() || !safeEqual(st.s, url.searchParams.get("state"))) return fail("expired");
   const code = url.searchParams.get("code");
-  if (!code) return fail("cancelled");
+  if (!code || code.length > 512) return fail("cancelled");
 
   let token;
   try {
@@ -152,6 +156,7 @@ export async function loginCallback(request, env, c, url) {
 
   const user = { id, first_name: claims.given_name || claims.name || "Titan", username: claims.preferred_username || null };
   await ensureUser(env, c, user);
+  await safeRun(env, "DELETE FROM orbit_sessions WHERE user_id = ? AND expires_at <= ?", id, now());
   const session = randomToken(32);
   await safeRun(env, "INSERT INTO orbit_sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)", await sha256Hex(session), id, now(), now() + SESSION_SECS);
   const headers = new Headers({ location: safeNext(st.next), "cache-control": "no-store" });
@@ -169,19 +174,22 @@ export async function logout(request, env) {
 // ---- Viewer -------------------------------------------------------------------
 
 // Adds the person to users (shared with the bot) and orbit_profiles.
+const cleanName = (x, n) => String(x || "").replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, n);
+
 export async function ensureUser(env, c, u) {
-  const name = String(u.first_name || u.username || "Titan").slice(0, 40);
+  const username = cleanName(u.username, 64) || null;
+  const name = cleanName(u.first_name || username || "Titan", 40) || "Titan";
   await safeRun(env,
     `INSERT INTO users (id, username, first_name, created_at) VALUES (?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET username = COALESCE(excluded.username, users.username), first_name = COALESCE(excluded.first_name, users.first_name)`,
-    u.id, u.username || null, name, now());
+    u.id, username, name, now());
   const team = await isAdmin(env, c, u.id).catch(() => false);
   // Names that pretend to be staff are shown as "Titan <id>" instead.
-  const display = impersonates(name, team) || impersonates(u.username, team) ? `Titan ${String(u.id).slice(-4)}` : name;
+  const display = impersonates(name, team) || impersonates(username, team) ? `Titan ${String(u.id).slice(-4)}` : name;
   await safeRun(env,
     `INSERT INTO orbit_profiles (user_id, display_name, username, joined_at) VALUES (?, ?, ?, ?)
      ON CONFLICT(user_id) DO UPDATE SET display_name = excluded.display_name, username = excluded.username`,
-    u.id, display, impersonates(u.username, team) ? null : (u.username || null), now());
+    u.id, display, impersonates(username, team) ? null : username, now());
 }
 
 async function sessionUser(request, env) {
@@ -194,16 +202,7 @@ async function sessionUser(request, env) {
 }
 
 // Who is asking: { id, name, username, tier, rank, team, profile, via } or null.
-// initDataParam lets the live chat socket pass initData in the query string,
-// since browsers can't set headers on a WebSocket.
-export async function viewer(request, env, c, { initDataParam = "" } = {}) {
-  let user = null, via = null;
-  const initData = request.headers.get("x-telegram-init-data") || initDataParam;
-  if (initData) {
-    user = await verifyInitData(initData, botToken(env));
-    if (user) { via = "telegram"; await ensureUser(env, c, user); }
-  }
-  if (!user) { user = await sessionUser(request, env); if (user) via = "web"; }
+async function viewerFromUser(env, c, user, via) {
   if (!user) return null;
   const row = await db.first(env, "SELECT * FROM users WHERE id = ?", user.id).catch(() => null);
   let profile = await safeFirst(env, "SELECT * FROM orbit_profiles WHERE user_id = ?", user.id);
@@ -220,6 +219,39 @@ export async function viewer(request, env, c, { initDataParam = "" } = {}) {
     profile,
     via,
   };
+}
+
+export async function viewer(request, env, c) {
+  const initData = request.headers.get("x-telegram-init-data");
+  if (initData) {
+    const user = await verifyInitData(initData, botToken(env));
+    if (user) { await ensureUser(env, c, user); return viewerFromUser(env, c, user, "telegram"); }
+  }
+  const user = await sessionUser(request, env);
+  return user ? viewerFromUser(env, c, user, "web") : null;
+}
+
+// Live chat tickets. Browsers cannot set headers on a WebSocket, and putting
+// raw initData in the socket URL would leak a reusable credential into logs.
+// Instead the client swaps initData (header, over POST) for a 60-second,
+// space-bound ticket; only that ticket rides in the socket URL.
+const TICKET_SECS = 60;
+export async function mintChatTicket(env, userId, space) {
+  const secret = botToken(env);
+  if (!secret) return null;
+  const payload = b64url(enc.encode(JSON.stringify({ u: userId, s: space, e: now() + TICKET_SECS })));
+  return `${payload}.${await hmacB64(`orbit-chat:${secret}`, payload)}`;
+}
+export async function viewerFromChatTicket(env, c, ticket, space) {
+  const secret = botToken(env);
+  const [payload, sig] = String(ticket || "").split(".");
+  if (!secret || !payload || !sig || !safeEqual(sig, await hmacB64(`orbit-chat:${secret}`, payload))) return null;
+  let t;
+  try { t = JSON.parse(new TextDecoder().decode(fromB64url(payload))); } catch { return null; }
+  if (!t || t.s !== space || !Number.isSafeInteger(t.u) || t.u <= 0 || t.e < now()) return null;
+  const row = await db.first(env, "SELECT * FROM users WHERE id = ?", t.u).catch(() => null);
+  if (!row) return null;
+  return viewerFromUser(env, c, { id: row.id, first_name: row.first_name, username: row.username }, "telegram");
 }
 
 // Mutations must come from our own pages: a custom header forces a CORS

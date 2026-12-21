@@ -20,7 +20,7 @@ import {
   SPACES, SPACE, REACTIONS, REACTION, HELPFUL_KINDS, BEST_ANSWER_POINTS, LIMITS, RATE,
   canRead, canStartThread, isNewMember, cleanTags, hasLink, prescreen, renderMarkdown, excerpt, ftsQuery,
 } from "./forum-core.js";
-import { loginCallback, loginRedirect, logout, oidcEnabled, safeNext, sameOrigin, viewer } from "./forum-auth.js";
+import { loginCallback, loginRedirect, logout, mintChatTicket, oidcEnabled, safeNext, sameOrigin, viewer, viewerFromChatTicket } from "./forum-auth.js";
 import { moderate, reindex, report } from "./forum-mod.js";
 
 const PAGE_SIZE = 30;
@@ -93,7 +93,7 @@ async function homeBody(env, c, v, url) {
     return `<a class="card orb-space${open ? "" : " orb-space--locked"}" href="/orbit/s/${s.key}">
       <span class="orb-space__icon" aria-hidden="true">${s.icon}</span>
       <span class="orb-space__text"><strong>${esc(s.name)}</strong>${open ? "" : ` <span class="badge badge--grey">${s.rank >= 3 ? "Council" : "Members"}</span>`}<span class="muted">${esc(s.desc)}</span></span>
-      <span class="orb-space__meta muted">${n} thread${n === 1 ? "" : "s"}${counts[s.key]?.last ? ` · ${ago(counts[s.key].last)}` : ""}</span>
+      <span class="orb-space__meta muted">${open ? `${n} thread${n === 1 ? "" : "s"}${counts[s.key]?.last ? ` · ${ago(counts[s.key].last)}` : ""}` : "Members only"}</span>
     </a>`;
   }).join("");
   const marks = visible.map(() => "?").join(",");
@@ -247,7 +247,7 @@ async function threadBody(env, c, v, id) {
   const space = SPACE[thread.space];
   const rank = v?.rank ?? 0;
   if (!canRead(space, rank)) return lockedBody(space, v, c, env, `/orbit/t/${id}`);
-  if (thread.hidden === 2 && !v?.team && v?.id !== thread.user_id) return null;
+  if (thread.hidden && !v?.team && v?.id !== thread.user_id) return null; // held/removed threads: no title or replies via direct link
   const posts = await safeAll(env, "SELECT * FROM orbit_posts WHERE thread_id = ? ORDER BY id LIMIT 500", id);
   const ids = posts.map((p) => p.id);
   const marks = ids.map(() => "?").join(",");
@@ -301,8 +301,8 @@ async function profileBody(env, c, v, id) {
   const visible = SPACES.filter((s) => canRead(s, rank)).map((s) => s.key);
   const marks = visible.map(() => "?").join(",");
   const threads = await safeAll(env, `SELECT * FROM orbit_threads WHERE user_id = ? AND hidden = 0 AND space IN (${marks}) ORDER BY created_at DESC LIMIT 20`, id, ...visible);
-  const stats = await safeFirst(env, "SELECT COUNT(*) AS posts FROM orbit_posts WHERE user_id = ? AND hidden = 0", id);
-  const best = await safeFirst(env, "SELECT COUNT(*) AS n FROM orbit_threads WHERE best_post_id IN (SELECT id FROM orbit_posts WHERE user_id = ?)", id);
+  const stats = visible.length ? await safeFirst(env, `SELECT COUNT(*) AS posts FROM orbit_posts p JOIN orbit_threads t ON t.id = p.thread_id WHERE p.user_id = ? AND p.hidden = 0 AND t.hidden = 0 AND t.space IN (${marks})`, id, ...visible) : null;
+  const best = visible.length ? await safeFirst(env, `SELECT COUNT(*) AS n FROM orbit_threads t JOIN orbit_posts p ON p.id = t.best_post_id WHERE p.user_id = ? AND t.hidden = 0 AND t.space IN (${marks})`, id, ...visible) : null;
   return {
     title: `${a.name} · The Orbit`,
     desc: `${a.name} on The Orbit, the OrbitTitans community.`,
@@ -441,7 +441,7 @@ async function apiReply(request, env, c, url) {
   if (res) return res;
   const b = await readJson(request, 16384);
   const thread = await safeFirst(env, "SELECT * FROM orbit_threads WHERE id = ?", Number(b?.threadId));
-  if (!thread || thread.hidden === 2) return err("not_found", "That thread doesn't exist any more.", 404);
+  if (!thread || (thread.hidden && !v.team)) return err("not_found", "That thread doesn't exist any more.", 404);
   if (!canRead(SPACE[thread.space], v.rank)) return err("forbidden", "You can't post in that space.", 403);
   if (thread.locked && !v.team) return err("locked", "This thread is locked.", 403);
   const body = String(b.body || "").trim();
@@ -470,7 +470,7 @@ async function apiReact(request, env, c, url) {
   const b = await readJson(request);
   const kind = REACTION[b?.kind] ? b.kind : null;
   const p = await postAndThread(env, Number(b?.postId));
-  if (!kind || !p || p.hidden === 2 || !canRead(SPACE[p.space], v.rank)) return err("not_found", "That post isn't available.", 404);
+  if (!kind || !p || (p.hidden && !v.team) || !canRead(SPACE[p.space], v.rank)) return err("not_found", "That post isn't available.", 404);
   if (p.user_id === v.id) return err("own_post", "You can't react to your own post.");
   if (!(await rateLimit(env, `orb:react:${v.id}`, ...RATE.react))) return slow();
   const had = await safeFirst(env, "SELECT 1 AS x FROM orbit_reactions WHERE post_id = ? AND user_id = ? AND kind = ?", p.id, v.id, kind);
@@ -500,12 +500,14 @@ async function apiBest(request, env, c, url) {
   if (res) return res;
   const b = await readJson(request);
   const thread = await safeFirst(env, "SELECT * FROM orbit_threads WHERE id = ?", Number(b?.threadId));
-  if (!thread || (!v.team && thread.user_id !== v.id)) return err("forbidden", "Only the person who asked can pick the best answer.", 403);
+  if (!thread || !canRead(SPACE[thread.space], v.rank) || (!v.team && thread.user_id !== v.id)) return err("forbidden", "Only the person who asked can pick the best answer.", 403);
+  if (thread.locked && !v.team) return err("locked", "This thread is locked.", 403);
+  if (!(await rateLimit(env, `orb:best:${v.id}`, 30, 60))) return slow();
   const post = await safeFirst(env, "SELECT * FROM orbit_posts WHERE id = ? AND thread_id = ? AND is_op = 0 AND hidden = 0", Number(b?.postId), thread.id);
   if (!post) return err("not_found", "That reply isn't available.", 404);
   const prev = thread.best_post_id ? await safeFirst(env, "SELECT user_id FROM orbit_posts WHERE id = ?", thread.best_post_id) : null;
   const unmark = thread.best_post_id === post.id;
-  if (prev) await safeRun(env, "UPDATE orbit_profiles SET helpful = MAX(0, helpful - ?) WHERE user_id = ?", BEST_ANSWER_POINTS, prev.user_id);
+  if (prev && prev.user_id !== thread.user_id) await safeRun(env, "UPDATE orbit_profiles SET helpful = MAX(0, helpful - ?) WHERE user_id = ?", BEST_ANSWER_POINTS, prev.user_id);
   await safeRun(env, "UPDATE orbit_threads SET best_post_id = ? WHERE id = ?", unmark ? null : post.id, thread.id);
   if (!unmark && post.user_id !== thread.user_id) await safeRun(env, "UPDATE orbit_profiles SET helpful = helpful + ? WHERE user_id = ?", BEST_ANSWER_POINTS, post.user_id);
   return json({ ok: true, best: unmark ? null : post.id });
@@ -519,6 +521,14 @@ async function apiDelete(request, env, c, url) {
   if (!post || post.user_id !== v.id) return err("not_found", "That post isn't yours or doesn't exist.", 404);
   await safeRun(env, "UPDATE orbit_posts SET hidden = 2 WHERE id = ?", post.id);
   if (post.is_op) await safeRun(env, "UPDATE orbit_threads SET hidden = 2 WHERE id = ?", post.thread_id);
+  else {
+    await safeRun(env, "UPDATE orbit_threads SET replies = MAX(0, replies - 1) WHERE id = ?", post.thread_id);
+    const th = await safeFirst(env, "SELECT user_id, best_post_id FROM orbit_threads WHERE id = ?", post.thread_id);
+    if (th?.best_post_id === post.id) {
+      await safeRun(env, "UPDATE orbit_threads SET best_post_id = NULL WHERE id = ?", post.thread_id);
+      if (th.user_id !== post.user_id) await safeRun(env, "UPDATE orbit_profiles SET helpful = MAX(0, helpful - ?) WHERE user_id = ?", BEST_ANSWER_POINTS, post.user_id);
+    }
+  }
   await reindex(env, post.id);
   return json({ ok: true, url: post.is_op ? "/orbit" : `/orbit/t/${post.thread_id}` });
 }
@@ -560,11 +570,12 @@ async function apiImage(request, env, c, url) {
 // An image is served once it is attached to a visible post. In a
 // members-only space the URL must carry a valid, unexpired signature.
 async function serveImage(env, id, url) {
-  const row = await safeFirst(env,
+  const rows = await safeAll(env,
     `SELECT i.mime, i.data, t.space FROM orbit_images i JOIN orbit_posts p ON p.image_id = i.id JOIN orbit_threads t ON t.id = p.thread_id
-     WHERE i.id = ? AND p.hidden = 0 AND t.hidden = 0 LIMIT 1`, id);
-  if (!row) return new Response("not found", { status: 404 });
-  const gated = (SPACE[row.space]?.rank ?? 99) > 0;
+     WHERE i.id = ? AND p.hidden = 0 AND t.hidden = 0`, id);
+  if (!rows.length) return new Response("not found", { status: 404 });
+  const row = rows[0];
+  const gated = rows.every((r) => (SPACE[r.space]?.rank ?? 99) > 0);
   if (gated) {
     const exp = Number(url.searchParams.get("e") || 0);
     const k = url.searchParams.get("k") || "";
@@ -580,6 +591,20 @@ async function apiMe(request, env, c) {
   return json({ ok: true, signedIn: true, id: v.id, name: v.name, tier: v.tier, team: v.team, newMember: isNewMember(v.profile, v.rank, now()), mutedUntil: Number(v.profile?.muted_until || 0) });
 }
 
+// Mini App clients swap initData (header) for a short-lived chat ticket, so
+// no reusable credential ever rides in the WebSocket URL.
+async function apiChatTicket(request, env, c, url) {
+  if (!sameOrigin(request, url)) return err("forbidden", "Bad request origin.", 403);
+  const v = await viewer(request, env, c);
+  if (!v) return needSignIn();
+  const b = await readJson(request);
+  const space = SPACE[b?.space];
+  if (!space || !canRead(space, v.rank)) return err("forbidden", "Members only.", 403);
+  const ticket = await mintChatTicket(env, v.id, space.key);
+  if (!ticket) return err("unavailable", "Live chat is being set up.", 503);
+  return json({ ok: true, ticket });
+}
+
 // Live chat: authenticate here, then hand the socket to the space's Durable Object.
 async function chatSocket(request, env, c, key, url) {
   if (request.headers.get("upgrade") !== "websocket") return err("upgrade_required", "WebSocket only.", 426);
@@ -587,7 +612,8 @@ async function chatSocket(request, env, c, key, url) {
   if (origin && origin !== url.origin) return err("forbidden", "Bad request origin.", 403);
   const space = SPACE[key];
   if (!space || !env.ORBIT_CHAT) return err("not_found", "No live chat here.", 404);
-  const v = await viewer(request, env, c, { initDataParam: url.searchParams.get("tg") || "" });
+  const ticket = url.searchParams.get("ticket") || "";
+  const v = ticket ? await viewerFromChatTicket(env, c, ticket, space.key) : await viewer(request, env, c);
   if (!canRead(space, v?.rank ?? 0)) return err("forbidden", "Members only.", 403);
   const nowS = now();
   const who_ = v ? {
@@ -622,10 +648,11 @@ export async function handle(request, env, c, url) {
     }
     if (method !== "POST") return err("method_not_allowed", "Use POST.", 405);
     if (p === "/api/orbit/logout") return sameOrigin(request, url) ? logout(request, env) : err("forbidden", "Bad request origin.", 403);
-    const route = { thread: apiThread, reply: apiReply, react: apiReact, report: apiReport, best: apiBest, delete: apiDelete, mod: apiMod, image: apiImage }[p.slice("/api/orbit/".length)];
+    const route = { thread: apiThread, reply: apiReply, react: apiReact, report: apiReport, best: apiBest, delete: apiDelete, mod: apiMod, image: apiImage, "chat-ticket": apiChatTicket }[p.slice("/api/orbit/".length)];
     if (!route) return err("not_found", "Unknown endpoint.", 404);
     if (!env.DB) return err("unavailable", "The forum is being set up. Please try again soon.", 503);
-    return route(request, env, c, url);
+    try { return await route(request, env, c, url); }
+    catch (e) { console.warn("orbit api failed", String(e?.message || e)); return err("unavailable", "The forum is being set up. Please try again soon.", 503); }
   }
 
   if (method !== "GET" && method !== "HEAD") return new Response("method not allowed", { status: 405 });

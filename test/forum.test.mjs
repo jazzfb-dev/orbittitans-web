@@ -7,7 +7,7 @@ import { createHmac, generateKeyPairSync, createSign } from "node:crypto";
 import { harness } from "./helpers.mjs";
 import worker from "../src/worker.js";
 import { prescreen, renderMarkdown, cleanTags, isNewMember, ftsQuery, impersonates, SPACE, canStartThread } from "../src/web/forum-core.js";
-import { verifyIdToken, _resetJwks, safeNext } from "../src/web/forum-auth.js";
+import { verifyIdToken, _resetJwks, safeNext, viewerFromChatTicket } from "../src/web/forum-auth.js";
 import { OrbitChat } from "../src/web/forum-chat.js";
 
 const TOKEN = "123456:TEST-TOKEN-for-forum";
@@ -57,6 +57,8 @@ test("prescreen blocks the common scam openers and allows normal talk", () => {
   assert.equal(prescreen("What is a presale and why are they risky?"), null); // no link: education is fine
   assert.equal(prescreen("How do I keep my seed phrase safe offline?"), null);
   assert.equal(prescreen("Read https://ethereum.org/en/developers/docs/ for the basics"), null);
+  assert.match(prescreen("buy $XYZ now, trust me"), /buy or sell/);
+  assert.equal(prescreen("How do I buy my first hardware wallet safely?"), null);
   assert.equal(prescreen("DM me", { isTeam: true }), null);
 });
 
@@ -207,8 +209,12 @@ test("three reports hold a post and send the team Approve/Remove/Mute buttons th
   assert.equal(msg.chat_id, 1);
   const buttons = msg.reply_markup.inline_keyboard.flat().map((b) => b.callback_data).filter(Boolean);
   assert.deepEqual(buttons, [`fo:ok:${op}`, `fo:rm:${op}`, `fo:mu:${op}`]);
-  // Held: hidden from others, still listed nowhere.
-  assert.ok((await h.page(`/orbit/t/${t.threadId}`, R[0])).html.includes("hidden while the team reviews"));
+  // Held: direct link 404s for everyone but the author/team, listed nowhere.
+  assert.equal((await h.page(`/orbit/t/${t.threadId}`, R[0])).status, 404);
+  assert.equal((await h.page(`/orbit/t/${t.threadId}`)).status, 404);
+  assert.ok((await h.page(`/orbit/t/${t.threadId}`, OLD)).html.includes("Held for review"));
+  assert.equal((await h.post("/api/orbit/reply", R[0], { threadId: t.threadId, body: "still here?" })).status, 404);
+  assert.equal((await h.post("/api/orbit/react", R[0], { postId: op, kind: "fire" })).status, 404);
   assert.ok(!(await h.page("/orbit/s/research")).html.includes("Totally normal thread title"));
   // Non-admin can't use the buttons; admin approves.
   await h.tap({ id: 99, first_name: "X" }, `fo:ok:${op}`);
@@ -313,10 +319,14 @@ test("login redirect uses PKCE S256 and the callback rejects a forged state", as
 function fakeDO() {
   const sockets = [];
   const rows = [];
+  const rateRows = [];
   let seq = 0;
   const sql = {
     exec(q, ...a) {
       if (q.startsWith("CREATE")) return { toArray: () => [] };
+      if (q.startsWith("DELETE FROM rate")) { for (let i = rateRows.length - 1; i >= 0; i--) if (rateRows[i].at < a[0]) rateRows.splice(i, 1); return {}; }
+      if (q.startsWith("SELECT COUNT")) return { one: () => ({ n: rateRows.filter((r) => r.uid === a[0]).length }) };
+      if (q.startsWith("INSERT INTO rate")) { rateRows.push({ uid: a[0], at: a[1] }); return {}; }
       if (q.startsWith("SELECT")) return { toArray: () => rows.slice(-a[0]).reverse() };
       if (q.startsWith("INSERT")) { const id = ++seq; rows.push({ id, uid: a[0], name: a[1], tier: a[2], team: a[3], text: a[4], at: a[5] }); return { one: () => ({ id }) }; }
       if (q.startsWith("DELETE FROM msgs WHERE id <=")) { for (let i = rows.length - 1; i >= 0; i--) if (rows[i].id <= a[0]) rows.splice(i, 1); return {}; }
@@ -326,7 +336,7 @@ function fakeDO() {
   };
   const ctx = { storage: { sql }, acceptWebSocket: (ws) => sockets.push(ws), getWebSockets: () => sockets, setWebSocketAutoResponse() {} };
   globalThis.WebSocketRequestResponsePair ||= class { constructor(a, b) { this.a = a; this.b = b; } };
-  return { ctx, sockets, rows };
+  return { ctx, sockets, rows, rateRows };
 }
 function sock() {
   let att = null;
@@ -334,7 +344,7 @@ function sock() {
 }
 
 test("live chat: screens scams, rate limits, keeps 200, team can delete, guests read only", async () => {
-  const { ctx, sockets, rows } = fakeDO();
+  const { ctx, sockets, rows, rateRows } = fakeDO();
   const room = new OrbitChat(ctx, {});
   const a = sock(), b = sock(), guest = sock();
   const add = (ws, me) => { ctx.acceptWebSocket(ws); ws.serializeAttachment({ me, sent: [] }); };
@@ -351,11 +361,61 @@ test("live chat: screens scams, rate limits, keeps 200, team can delete, guests 
   assert.match(a.sent.at(-1).message, /links/);
   for (let i = 0; i < 6; i++) await room.webSocketMessage(a, JSON.stringify({ type: "say", text: `m${i}` }));
   assert.match(a.sent.at(-1).message, /Slow down/);
+  // Reconnecting does not reset the limit (it is per user, in storage).
+  const a2 = sock(); add(a2, { id: 5, name: "Ada", canPost: true, team: false });
+  await room.webSocketMessage(a2, JSON.stringify({ type: "say", text: "back again" }));
+  assert.match(a2.sent.at(-1).message, /Slow down/);
+  // A socket older than an hour must re-authenticate.
+  const stale = sock(); add(stale, { id: 9, name: "Old", canPost: true, team: false });
+  stale.serializeAttachment({ me: { id: 9, name: "Old", canPost: true, team: false }, connectedAt: Date.now() - 3700_000 });
+  await room.webSocketMessage(stale, JSON.stringify({ type: "say", text: "anyone there" }));
+  assert.match(stale.sent.at(-1).message, /refresh your sign-in/);
   await room.webSocketMessage(a, JSON.stringify({ type: "del", id: 1 }));
   assert.match(a.sent.at(-1).message, /Team only/);
   await room.webSocketMessage(b, JSON.stringify({ type: "del", id: 1 }));
   assert.deepEqual(guest.sent.at(-1), { type: "del", id: 1 });
-  for (let i = 0; i < 230; i++) { b.serializeAttachment({ ...b.deserializeAttachment(), sent: [] }); await room.webSocketMessage(b, JSON.stringify({ type: "say", text: `x${i}` })); }
+  for (let i = 0; i < 230; i++) { rateRows.length = 0; await room.webSocketMessage(b, JSON.stringify({ type: "say", text: `x${i}` })); }
   assert.ok(rows.length <= 200);
-  assert.equal(sockets.length, 3);
+  assert.equal(sockets.length, 5);
+});
+
+test("audit fixes: malformed cookie, gated counts, chat tickets, best/delete bookkeeping", async () => {
+  const h = setup();
+  // A malformed cookie must not 500 the page.
+  const bad = await h.req("GET", "/orbit", null, null, { cookie: "ot_s=%E0%A4%A" });
+  assert.equal(bad.status, 200);
+  // Gated space thread counts/activity are not shown to signed-out visitors.
+  h.member(OLD.id, "scout", "Olive");
+  await h.join(OLD);
+  await h.post("/api/orbit/thread", OLD, { space: "lounge", title: "Secret lounge thread", body: "members only" });
+  const home = await h.page("/orbit");
+  assert.ok(!home.html.includes("Secret lounge thread"));
+  assert.ok(home.html.includes("Members only"));
+  const prof = await h.page(`/orbit/u/${OLD.id}`);
+  assert.ok(prof.html.includes("<strong>0</strong><span class=\"muted\">posts</span>"), "gated posts not counted for anon");
+
+  // Chat ticket: minted over POST, bound to one space, tamper-proof.
+  const tk = await h.post("/api/orbit/chat-ticket", OLD, { space: "lounge" });
+  assert.equal(tk.ok, true);
+  const c = { bot: "ObritTitansBot", site: "https://x.dev", admins: new Set([1]) };
+  assert.equal((await viewerFromChatTicket(h.env, c, tk.ticket, "lounge")).id, OLD.id);
+  assert.equal(await viewerFromChatTicket(h.env, c, tk.ticket, "council"), null);
+  assert.equal(await viewerFromChatTicket(h.env, c, tk.ticket + "x", "lounge"), null);
+  assert.equal((await h.post("/api/orbit/chat-ticket", NEWBIE, { space: "lounge" })).status, 403);
+
+  // Best answer: marking your own reply then switching must not eat points.
+  const h2 = setup();
+  await h2.join(OLD); await h2.age(OLD); await h2.join(NEWBIE);
+  const t = await h2.post("/api/orbit/thread", OLD, { space: "research", title: "A question worth answering", body: "body" });
+  const own = await h2.post("/api/orbit/reply", OLD, { threadId: t.threadId, body: "my own note" });
+  const other = await h2.post("/api/orbit/reply", NEWBIE, { threadId: t.threadId, body: "the real answer" });
+  await h2.post("/api/orbit/best", OLD, { threadId: t.threadId, postId: own.postId });
+  await h2.post("/api/orbit/best", OLD, { threadId: t.threadId, postId: other.postId });
+  assert.equal(h2.env.DB.prepare("SELECT helpful FROM orbit_profiles WHERE user_id = ?").bind(OLD.id).first().helpful, 0);
+  assert.equal(h2.env.DB.prepare("SELECT helpful FROM orbit_profiles WHERE user_id = ?").bind(NEWBIE.id).first().helpful, 3);
+  // Deleting the best reply clears the badge, the points and the reply count.
+  await h2.post("/api/orbit/delete", NEWBIE, { postId: other.postId });
+  const th = h2.env.DB.prepare("SELECT replies, best_post_id FROM orbit_threads WHERE id = ?").bind(t.threadId).first();
+  assert.deepEqual([th.replies, th.best_post_id], [1, null]);
+  assert.equal(h2.env.DB.prepare("SELECT helpful FROM orbit_profiles WHERE user_id = ?").bind(NEWBIE.id).first().helpful, 0);
 });

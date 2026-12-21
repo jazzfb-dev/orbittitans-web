@@ -124,13 +124,11 @@ export async function rateLimit(env, key, limit, windowSecs) {
   const bucket = Math.floor(Date.now() / 1000 / windowSecs);
   const k = `rl:${key}:${bucket}`;
   try {
-    const row = await env.DB.prepare("SELECT v FROM kv WHERE k = ?").bind(k).first();
-    const count = Number(row?.v || 0);
-    if (count >= limit) return false;
-    await env.DB.prepare(
-      "INSERT INTO kv (k, v) VALUES (?, '1') ON CONFLICT(k) DO UPDATE SET v = CAST(v AS INTEGER) + 1",
-    ).bind(k).run();
-    return true;
+    // One atomic increment-and-read, so parallel requests cannot race past.
+    const row = await env.DB.prepare(
+      "INSERT INTO kv (k, v) VALUES (?, '1') ON CONFLICT(k) DO UPDATE SET v = CAST(v AS INTEGER) + 1 RETURNING CAST(v AS INTEGER) AS n",
+    ).bind(k).first();
+    return Number(row?.n || 1) <= limit;
   } catch { return true; }
 }
 

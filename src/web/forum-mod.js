@@ -8,7 +8,7 @@ export const MUTE_SECS = 7 * 86400;
 
 // Keeps the thread row in step with its opening post.
 async function syncThreadHidden(env, post) {
-  if (post?.is_op) await safeRun(env, "UPDATE orbit_threads SET hidden = ? WHERE id = ?", post.hidden ? 1 : 0, post.thread_id);
+  if (post?.is_op) await safeRun(env, "UPDATE orbit_threads SET hidden = ? WHERE id = ?", post.hidden, post.thread_id);
 }
 
 async function reindex(env, postId) {
@@ -87,6 +87,7 @@ export async function moderate(env, c, actorId, action, { postId, threadId } = {
       await safeRun(env, "UPDATE orbit_posts SET hidden = 2 WHERE id = ?", post.id);
       await syncThreadHidden(env, { ...post, hidden: 2 });
     } else {
+      if (await isAdmin(env, c, post.user_id).catch(() => false)) return { ok: false, error: "cannot_mute_team" };
       await safeRun(env, "UPDATE orbit_profiles SET muted_until = ? WHERE user_id = ?", now() + MUTE_SECS, post.user_id);
       await safeRun(env, "UPDATE orbit_posts SET hidden = 2 WHERE id = ?", post.id);
       await syncThreadHidden(env, { ...post, hidden: 2 });

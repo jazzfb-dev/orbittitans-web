@@ -81,6 +81,7 @@ const SCREENS = [
   { re: /\b(dm|pm|inbox|message|text|contact)\s+me\b|\bcheck\s+(your|ur)\s+(dm|dms|inbox)\b|\bwhats\s?app\b|\bsend\s+me\s+a\s+(dm|message)\b/i, why: "Keep help in public. \"DM me\" is how most scams start, so it isn't allowed here." },
   { re: /\b(presale|pre-sale|airdrop|whitelist|wl\s+spot|claim\s+(now|your|free)|free\s+(tokens?|coins?|nft|mint)|guaranteed\s+(profit|returns?)|100x|1000x|double\s+your)\b/i, linkOnly: true, why: "Presale, airdrop and \"claim\" links aren't allowed. Real projects don't need a forum post to find you." },
   { re: /\b(recovery\s+(service|expert|agent)|recover\s+(your|lost)\s+(funds|crypto|wallet)|hack(ed)?\s+back)\b/i, why: "Fund \"recovery\" offers are a known scam and aren't allowed." },
+  { re: /\b(buy|sell)\s+(\$[a-z]{2,10}\b|now\b|this\s+(coin|token)\b)/i, why: "No buy or sell calls here. Education only: explain how something works, never tell people to buy it." },
 ];
 const SEED_RUN = /\b(?:[a-z]{3,8}\s+){11,23}[a-z]{3,8}\b/; // 12 to 24 bare lowercase words in a row
 

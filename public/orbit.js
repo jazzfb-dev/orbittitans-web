@@ -260,8 +260,21 @@
   }
 
   function connect(panel, attempt) {
+    if (initData) {
+      // Swap initData for a 60-second ticket; never put initData in a URL.
+      call("/api/orbit/chat-ticket", { space: panel.getAttribute("data-orb-chat") }).then(function (r) {
+        if (panel._closing || !document.body.contains(panel)) return;
+        if (!r.ok || !r.ticket) return sys(panel, "Live chat isn't available right now.");
+        openSocket(panel, attempt, "?ticket=" + encodeURIComponent(r.ticket));
+      });
+      return;
+    }
+    openSocket(panel, attempt, "");
+  }
+
+  function openSocket(panel, attempt, query) {
     var proto = location.protocol === "https:" ? "wss://" : "ws://";
-    var url = proto + location.host + "/api/orbit/chat/" + panel.getAttribute("data-orb-chat") + (initData ? "?tg=" + encodeURIComponent(initData) : "");
+    var url = proto + location.host + "/api/orbit/chat/" + panel.getAttribute("data-orb-chat") + query;
     var ws;
     try { ws = new WebSocket(url); } catch (e) { return sys(panel, "Live chat isn't available right now."); }
     panel._ws = ws;

@@ -24,6 +24,8 @@ export class OrbitChat {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS msgs (
       id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER NOT NULL, name TEXT NOT NULL,
       tier TEXT, team INTEGER NOT NULL DEFAULT 0, text TEXT NOT NULL, at INTEGER NOT NULL)`);
+    // Per-user send timestamps, so reconnecting cannot reset the rate limit.
+    this.sql.exec("CREATE TABLE IF NOT EXISTS rate (uid INTEGER NOT NULL, at INTEGER NOT NULL)");
     // Keep-alive pings are answered without waking the object.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"type":"ping"}', '{"type":"pong"}'));
   }
@@ -35,7 +37,7 @@ export class OrbitChat {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ me, sent: [] });
+    server.serializeAttachment({ me, connectedAt: Date.now() });
     const history = this.sql.exec("SELECT id, uid, name, tier, team, text, at FROM msgs ORDER BY id DESC LIMIT ?", HISTORY_SENT).toArray().reverse();
     server.send(JSON.stringify({ type: "hello", me: me ? { id: me.id, name: me.name, canPost: !!me.canPost, team: !!me.team } : null, history, online: this.ctx.getWebSockets().length }));
     this.broadcast({ type: "online", n: this.ctx.getWebSockets().length });
@@ -58,10 +60,18 @@ export class OrbitChat {
     let msg;
     try { msg = JSON.parse(raw); } catch { return fail("Bad message."); }
     if (!me) return fail("Sign in with Telegram to chat.");
+    // Identity/tier/mute are a snapshot from connect time: force a re-auth
+    // hourly (the client reconnects by itself) so changes take effect.
+    if (att.connectedAt && Date.now() - att.connectedAt > 3600_000) {
+      fail("Reconnecting to refresh your sign-in.");
+      try { ws.close(4001, "reauth"); } catch { /* already closed */ }
+      return;
+    }
 
     if (msg.type === "del") {
       if (!me.team) return fail("Team only.");
       const id = Number(msg.id);
+      if (!Number.isSafeInteger(id) || id <= 0) return fail("Bad message.");
       this.sql.exec("DELETE FROM msgs WHERE id = ?", id);
       return this.broadcast({ type: "del", id });
     }
@@ -76,10 +86,10 @@ export class OrbitChat {
 
     const nowMs = Date.now();
     const [limit, windowSecs] = RATE.chat;
-    const sent = (att.sent || []).filter((t) => nowMs - t < windowSecs * 1000);
-    if (sent.length >= limit) return fail("Slow down a little.");
-    sent.push(nowMs);
-    ws.serializeAttachment({ ...att, sent });
+    this.sql.exec("DELETE FROM rate WHERE at < ?", nowMs - windowSecs * 1000);
+    const recent = this.sql.exec("SELECT COUNT(*) AS n FROM rate WHERE uid = ?", me.id).one().n;
+    if (recent >= limit) return fail("Slow down a little.");
+    this.sql.exec("INSERT INTO rate (uid, at) VALUES (?, ?)", me.id, nowMs);
 
     const at = Math.floor(nowMs / 1000);
     const cur = this.sql.exec("INSERT INTO msgs (uid, name, tier, team, text, at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id", me.id, me.name, me.tier || null, me.team ? 1 : 0, text, at);
