@@ -281,7 +281,12 @@ export function buildChecks(chain, g, dex, hp = null) {
     const lockText = lockedPct === null ? "lock status unknown"
       : lockedPct > 0 ? `about ${fmtPct(lockedPct)} of LP shown as locked`
       : "no LP shown as locked";
-    if (usd === null) checks.push(unknown("liquidity", "Liquidity", `Pair found but depth not reported; ${lockText}.`));
+    // Depth unknown but LP known unlocked is still a flag, not unknown:
+    // dropping it let BALD (LP ~100% one unlocked holder, depth unreported)
+    // read grey in the 21 Dec 2026 regression re-run.
+    if (usd === null && lockedPct === 0)
+      checks.push(check("liquidity", "Liquidity", "fail", `Pair found but depth not reported, and ${lockText} — it could be pulled.`, "amber"));
+    else if (usd === null) checks.push(unknown("liquidity", "Liquidity", `Pair found but depth not reported; ${lockText}.`));
     else if (usd < 10000) checks.push(check("liquidity", "Liquidity", "fail", `${fmtUsd(usd)} — very thin; ${lockText}.`, "amber"));
     else if (usd < 50000) checks.push(check("liquidity", "Liquidity", "fail", `${fmtUsd(usd)} — thin; ${lockText}.`, "amber"));
     else if (lockedPct === 0) checks.push(check("liquidity", "Liquidity", "fail", `${fmtUsd(usd)}, but ${lockText} — it could be pulled.`, "amber"));
