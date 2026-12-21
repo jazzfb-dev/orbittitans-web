@@ -426,6 +426,22 @@ test("low-data guard: grey with many unknowns is labelled, not cached", async ()
   assert.match(text, /Not enough data — treat as unknown, not clean/);
 });
 
+test("liquidity: depth unreported but LP known unlocked is amber, not unknown", () => {
+  // BALD regression (21 Dec 2026): pair depth unreported, LP ~100% held by
+  // one unlocked holder — that known flag must not drop to unknown/grey.
+  const pair = { pair: { liquidity: { usd: null }, pairCreatedAt: Date.now() - 900 * 86400000 } };
+  const unlocked = buildChecks("base", { lp_holders: [{ percent: "0.999", is_locked: "0" }] }, pair);
+  const liq = unlocked.find((c) => c.id === "liquidity");
+  assert.equal(liq.status, "fail");
+  assert.equal(liq.severity, "amber");
+  assert.match(liq.detail, /depth not reported.*no LP shown as locked/);
+  // Locked LP with unknown depth stays unknown; no LP data stays unknown.
+  const locked = buildChecks("base", { lp_holders: [{ percent: "0.9", is_locked: "1" }] }, pair);
+  assert.equal(locked.find((c) => c.id === "liquidity").status, "unknown");
+  const noLp = buildChecks("base", {}, pair);
+  assert.equal(noLp.find((c) => c.id === "liquidity").status, "unknown");
+});
+
 test("honeypot detail does not credit GoPlus when GoPlus refused", async () => {
   const h = harness();
   mockUpstream(h, {
