@@ -71,6 +71,19 @@ test("rejects webhook calls without the secret", async () => {
   assert.equal(setup.status, 403);
 });
 
+test("/api/health reports last scheduled drops, excluding drafts", async () => {
+  env.DB.prepare("INSERT INTO posts (slot, kind, title, chat, message_id, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind("2026-12-22:spark", "spark", "Spark", "@OrbitTitans_Intel", 42, 1797926400).run();
+  env.DB.prepare("INSERT INTO posts (slot, kind, title, chat, message_id, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind("draft:7", "draft", "Draft", "@OrbitTitans_Intel", 43, 1797926500).run();
+  const res = await worker.fetch(new Request("https://x.dev/api/health"), env, ctx);
+  const body = await res.json();
+  assert.equal(body.ok, true);
+  assert.deepEqual(body.last_drops, [
+    { slot: "2026-12-22:spark", kind: "spark", message_id: 42, at: new Date(1797926400 * 1000).toISOString() },
+  ]);
+});
+
 test("/start shows the menu card and records referrals once", async () => {
   await hook(dm(user(42), "/start"));
   await hook(dm(user(7, "Bo"), `/start ref_${(42).toString(36)}`));
