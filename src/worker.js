@@ -32,7 +32,19 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/health") {
-      return Response.json({ ok: true, service: "orbittitans-web", bot: !!botToken(env), webhook_secret: !!env.TELEGRAM_WEBHOOK_SECRET, db: !!env.DB, time: new Date().toISOString() });
+      // last_drops lets the daily check verify scheduled Worker drops landed
+      // (slot/kind/message_id from the posts table) without relying on the
+      // Telegram public preview, which bots cannot read for other bots.
+      let lastDrops = null;
+      try {
+        if (env.DB) {
+          const rows = (await env.DB.prepare(
+            "SELECT slot, kind, message_id, created_at FROM posts WHERE message_id IS NOT NULL AND slot NOT LIKE 'draft:%' ORDER BY created_at DESC LIMIT 8"
+          ).all()).results;
+          lastDrops = rows.map((r) => ({ slot: r.slot, kind: r.kind, message_id: r.message_id, at: new Date(r.created_at * 1000).toISOString() }));
+        }
+      } catch { lastDrops = null; }
+      return Response.json({ ok: true, service: "orbittitans-web", bot: !!botToken(env), webhook_secret: !!env.TELEGRAM_WEBHOOK_SECRET, db: !!env.DB, time: new Date().toISOString(), last_drops: lastDrops });
     }
 
     if (url.pathname === "/api/telegram" && request.method === "POST") {
